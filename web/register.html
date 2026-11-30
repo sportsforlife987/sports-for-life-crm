@@ -17,8 +17,7 @@
       <form action="/api/auth/register" method="post" hidden>
         <label>Admin username<input name="username" autocomplete="username" maxlength="256" required></label>
         <label>Setup password<input name="setup_password" type="password" autocomplete="off" maxlength="256" required></label>
-        <label>New sign-in password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" aria-describedby="password-help" required></label>
-        <small id="password-help">Use at least 12 characters and a different password from the setup password.</small>
+        <label>Sign-in password<input name="password" type="password" autocomplete="new-password" maxlength="256" required></label>
         <p class="feedback" role="alert" hidden></p>
         <button type="submit">Create admin account</button>
       </form>

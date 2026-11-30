@@ -141,8 +141,6 @@ async def account_action(action: str, request: Request):
             raise HTTPException(400, "Enter valid account details and try again.")
         if action == "register":
             setup_password = fields["setup_password"]
-            if len(password) < 12 or password == setup_password:
-                raise HTTPException(400, "Choose a new password with at least 12 characters.")
             if not await run_in_threadpool(hosted_auth.register, username, setup_password, password):
                 raise HTTPException(403, "Setup details were rejected or an admin already exists. Try signing in.")
             return {"next": "/login"}
