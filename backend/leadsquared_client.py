@@ -25,7 +25,7 @@ class RequestGate:
         with self.lock:
             self.next_at = max(self.next_at, self.clock() + seconds)
 
-    def acquire(self, stop=None):
+    def acquire(self, stop=None, deadline=None):
         while True:
             if stop is not None and stop.is_set(): raise RequestCancelled()
             with self.lock:
@@ -33,6 +33,9 @@ class RequestGate:
                 if remaining <= 0:
                     self.next_at = self.clock() + self.interval
                     return
+                if deadline is not None and self.clock() + remaining > deadline:
+                    raise HTTPException(429, 'LeadSquared is cooling down. Saved CRM data remains available.',
+                                        headers={'Retry-After': str(max(1, int(remaining) + 1))})
             # Recheck shared cooldowns, and let pause interrupt backoff promptly.
             if stop is None: self.sleep(min(remaining, .25))
             elif stop.wait(min(remaining, .25)): raise RequestCancelled()
@@ -75,11 +78,14 @@ def rate_error(value):
     return ''
 
 
-def request(host, keys, endpoint, payload=None, stop=None, on_retry=None):
+def request(host, keys, endpoint, payload=None, stop=None, on_retry=None, *, timeout=45, attempts=4, gate_wait=None):
     # Endpoints are internal constants, but exclude query strings from diagnostics.
     endpoint_label = endpoint.split('?', 1)[0]
-    for attempt in range(4):
-        GATE.acquire(stop)
+    for attempt in range(attempts):
+        if gate_wait is None:
+            GATE.acquire(stop)
+        else:
+            GATE.acquire(stop, deadline=GATE.clock() + gate_wait)
         with DIAGNOSTIC_LOCK:
             DIAGNOSTICS['requests'] += 1
             DIAGNOSTICS.update(last_endpoint=endpoint_label, last_http_status=None)
@@ -89,7 +95,7 @@ def request(host, keys, endpoint, payload=None, stop=None, on_retry=None):
                      'Content-Type': 'application/json', 'Accept': 'application/json'})
         headers = None; message = ''
         try:
-            with urllib.request.urlopen(req, timeout=45) as response:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
                 headers = response.headers
                 value = json.load(response)
                 record(last_http_status=response.status)
@@ -124,7 +130,7 @@ def request(host, keys, endpoint, payload=None, stop=None, on_retry=None):
         with DIAGNOSTIC_LOCK:
             DIAGNOSTICS['rate_limits'] += 1
             DIAGNOSTICS['last_retry_seconds'] = round(delay)
-        if daily or delay > 120 or attempt == 3:
+        if daily or delay > 120 or attempt == attempts - 1:
             detail = ('LeadSquared reports a daily API quota limit. Saved data is available; retry after the quota resets.' if daily else
                       'LeadSquared is still rate limiting requests after automatic retries. Saved data is available; retry later.')
             error = HTTPException(429, detail, headers={'Retry-After': str(max(1, int(delay)))})

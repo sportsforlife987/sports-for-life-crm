@@ -77,7 +77,7 @@ async def protect_dashboard(request: Request, call_next):
                 return RedirectResponse("/login", headers=headers)
             return JSONResponse({"detail": "Sign in to the CRM."}, status_code=401, headers=headers)
     if HOSTED and request.method == "POST" and request.url.path in {
-        "/api/crm/sync/start", "/api/crm/sync/stop", "/api/crm/import",
+        "/api/crm/sync/stop", "/api/crm/import",
         "/api/crm/import-reference", "/api/enrollments/import",
     }:
         return JSONResponse({"detail": "Run this import or sync from the local CRM."}, status_code=501,
@@ -406,6 +406,13 @@ def start_crm_sync():
     keys = configured_keys()
     if not keys:
         raise HTTPException(401, "Configure your LeadSquared keys in .env or the server environment.")
+    if HOSTED:
+        from psycopg import Error
+        try:
+            return live_crm.hosted_step(keys, lambda k, endpoint, payload: leadsquared_client.request(
+                HOST, k, endpoint, payload, timeout=8, attempts=1, gate_wait=2), normalize_leads)
+        except (Error, ValueError):
+            raise HTTPException(503, "Could not refresh saved LeadSquared data. The dashboard will retry.") from None
     return live_crm.start(keys, lambda k, e, p=None: api_call(k, e, p, stop=live_crm.STOP), normalize_leads)
 
 

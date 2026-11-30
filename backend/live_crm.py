@@ -17,6 +17,7 @@ LOCK = threading.Lock()
 STOP = threading.Event()
 STATE = {'state': 'idle', 'message': 'Live sync is off. Showing saved data. Click the connection button to start.', 'pages': 0, 'fetched': 0}
 PAGE_SIZE = 1000
+HOSTED_PAGE_SIZE = 50
 
 
 def bounded_results(pool, function, values):
@@ -146,7 +147,8 @@ def ingest(rows, batch, connection=None):
             digest = hashlib.sha256(payload.encode()).hexdigest()
             old = con.execute('SELECT digest FROM api_records WHERE lead_key=?', (key,)).fetchone()
             if old and old[0] == digest:
-                con.execute('UPDATE current SET trial_done=MAX(trial_done,?) WHERE lead_key=?', (int(trial_done), key))
+                if trial_done:
+                    con.execute('UPDATE current SET trial_done=1 WHERE lead_key=? AND trial_done=0', (key,))
                 continue
             raw_id = con.execute('INSERT INTO raw(batch_id,lead_key,created,modified,payload) VALUES(?,?,?,?,?)',
                                  (batch, key, row['Created On'], row['Modified On'], payload)).lastrowid
@@ -532,6 +534,56 @@ def _run(keys, call, normalize):
             STATE.update(state='paused', message='Live fetching paused. Loaded API data is preserved.')
         else:
             STATE.update(state='error', message=getattr(error, 'detail', None) or (str(error) if isinstance(error, ValueError) else 'LeadSquared sync failed. Retry the connection.'))
+
+
+def hosted_step(keys, call, normalize):
+    """Fetch and commit one page, with a shared cursor and lock on PostgreSQL."""
+    with connect() as con:
+        acquired = con.execute('SELECT pg_try_advisory_xact_lock(1936092236, 2)').fetchone()[0]
+        if not acquired:
+            return {'state': 'running', 'message': 'Another tab is refreshing LeadSquared.', 'retry_seconds': 5}
+        saved = dict((row[0], row[1]) for row in con.execute(
+            "SELECT key,value FROM sync_meta WHERE key IN ('lead_sync_completed_at','hosted_sync_cursor')"
+        ))
+        now = datetime.now(timezone.utc)
+        watermark = saved.get('lead_sync_completed_at')
+        if saved.get('hosted_sync_cursor'):
+            cursor = json.loads(saved['hosted_sync_cursor'])
+        else:
+            previous = datetime.fromisoformat(watermark) if watermark else None
+            if previous and now - previous < timedelta(seconds=60):
+                return {'state': 'complete', 'message': 'Saved LeadSquared data is up to date.', 'retry_seconds': 60}
+            cursor = {
+                'started': now.isoformat(),
+                'field': 'ModifiedOn' if previous else 'CreatedOn',
+                'since': (previous - timedelta(minutes=15)).strftime('%Y-%m-%d %H:%M:%S') if previous else '1900-01-01 00:00:00',
+                'page': 1,
+            }
+        page = cursor['page']
+        if page > 10000:
+            raise ValueError('LeadSquared page limit reached. Saved data remains available.')
+        value = call(keys, 'LeadManagement.svc/Leads.Get', {
+            'Parameter': {'LookupName': cursor['field'], 'LookupValue': cursor['since'], 'SqlOperator': '>='},
+            'Columns': {'Include_CSV': ','.join(sorted(set(FIELD_MAP.values()) | {'ProspectID', 'Mobile', 'OwnerIdName', 'OwnerId'}))},
+            'Sorting': {'ColumnName': 'ProspectAutoId', 'Direction': '0'},
+            'Paging': {'PageIndex': page, 'PageSize': HOSTED_PAGE_SIZE},
+        })
+        rows, total = normalize(value)
+        if len(rows) < HOSTED_PAGE_SIZE and total is not None and (page - 1) * HOSTED_PAGE_SIZE + len(rows) < total:
+            raise ValueError('LeadSquared returned an incomplete page. Saved data remains available.')
+        if rows:
+            if 'batch' not in cursor:
+                cursor['batch'] = con.execute('INSERT INTO batches(name,imported_at,rows) VALUES(?,?,0)',
+                    ('Hosted LeadSquared sync', now.astimezone(crm_store.IST).isoformat())).lastrowid
+            ingest(rows, cursor['batch'], connection=con)
+        if len(rows) < HOSTED_PAGE_SIZE or (total is not None and page * HOSTED_PAGE_SIZE >= total):
+            for key in ('lead_sync_completed_at', 'completed_at'):
+                con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', (key, cursor['started']))
+            con.execute("DELETE FROM sync_meta WHERE key='hosted_sync_cursor'")
+            return {'state': 'complete', 'message': 'Saved LeadSquared data refreshed.', 'retry_seconds': 60}
+        cursor['page'] += 1
+        con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('hosted_sync_cursor', json.dumps(cursor)))
+        return {'state': 'running', 'message': f'Refreshing LeadSquared · page {page} saved.', 'retry_seconds': 2}
 
 
 def start(keys, call, normalize):

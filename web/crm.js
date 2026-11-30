@@ -3,6 +3,7 @@
 const byId=id=>document.getElementById(id);
 let view='master',page=1,pages=1,searchTimer,requestId=0,pollTimer,enabled=false,lastSignature='',pendingResume=false,summaryRequest=0;
 let appliedRange=null;
+let hostedState=null, hostedTimer, hostedInFlight=false;
 let columnFilters={},filterRun=0,filterSearchTimer,filterAnchor=null,filterColumn='',savedRefreshPending=false;
 function node(tag,value){const e=document.createElement(tag);if(value!==undefined)e.textContent=value;return e}
 async function request(url,options){const response=await fetch(url,options);const data=await response.json();if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'The request failed. Retry.');return data}
@@ -45,21 +46,51 @@ async function refreshSummary({background=false}={}){
   const data=await request('/api/crm/summary?'+new URLSearchParams({start,end}));if(run!==summaryRequest)return;
   for(const [id,key]of [['metricToday','new_unique'],['metricYesterday','previous_new_unique'],['metricTotal','modified_unique'],['metricRaw','master_rows']])byId(id).textContent=data.range[key]===null?'—':data.range[key].toLocaleString();
   lastCompletedSync=data.completed_at;renderLastSync();
-  const sync=data.sync,complete=Boolean(data.completed_at),running=sync.state==='running';const asOf=complete?new Date(data.completed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'initial sync pending';
+  const sync=hostedState||data.sync,complete=Boolean(data.completed_at),running=sync.state==='running';const asOf=complete?new Date(data.completed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'initial sync pending';
   byId('dateSummary').textContent=`Live LeadSquared - ${start?start+' to '+end:'all history'} - India Standard Time`;
-  document.querySelector('.referenceNotice').textContent=sync.state==='error'?sync.message:running?`${sync.message} - ${complete?'Updating saved API data':'Initial counts are partial until all pages finish'}.`:`${enabled?'Live LeadSquared':'Fetching paused'} - last completed sync: ${asOf}${complete?' IST':'. Counts are partial.'}`;
+  document.querySelector('.referenceNotice').textContent=sync.state==='error'?sync.message:running?`${sync.message} - ${complete?'Updating saved API data':'Initial counts are partial until all pages finish'}.`:`${enabled||hostedState?'Live LeadSquared':'Fetching paused'} - last completed sync: ${asOf}${complete?' IST':'. Counts are partial.'}`;
   byId('crmCoverage').textContent=`${data.total_unique.toLocaleString()} distinct Lead Numbers from live API data and preserved manual records. Overview cards use the date range above; table filters are independent. Deleted or inaccessible leads may remain in saved history. Phone Call, trial, registration and payment fields use their latest recorded activities after sync. Activity enrichment is disabled. Saved payment, call, trial, registration and task values may be older than the lead sync timestamp. Opportunity status does not replace call outcomes. Unique Leads retains observed Trail Done under workbook rules. Manual fields are preserved.`;
   byId('crmBatches').replaceChildren(...data.batches.map(b=>node('p',`${b.name} - ${b.rows.toLocaleString()} changed records - ${b.imported_at.slice(0,19).replace('T',' ')}`)));
   byId('crmImportStatus').textContent=sync.message;
   document.querySelectorAll('.metrics h2 small').forEach(b=>{b.textContent=sync.state==='error'?'Sync error':!complete?(running?'Syncing':'Partial'):running?'Updating':'API data'});
   const signature=data.master_rows+':'+sync.state;if(signature!==lastSignature){lastSignature=signature;if(byId('crmColumnFilter').hidden){savedRefreshPending=false;rows({quiet:background})}else savedRefreshPending=true}
   if(enabled&&pendingResume&&sync.state==='paused'){const result=await request('/api/crm/sync/start',{method:'POST'});pendingResume=result.state==='paused';pollTimer=setTimeout(refreshSummary,2000)}
-  else if(running)pollTimer=setTimeout(refreshSummary,2000);
+  else if(running&&!hostedState)pollTimer=setTimeout(refreshSummary,2000);
   else if(enabled&&sync.state==='complete')pollTimer=setTimeout(()=>window.CRM.start(),60000);
  }catch(error){byId('crmImportStatus').textContent=error.message;if(background)window.dispatchEvent(new CustomEvent('crm:refreshfailed'));if(enabled)pollTimer=setTimeout(refreshSummary,5000)}
 }
 window.addEventListener('crm:datachanged',()=>{lastSignature='';refreshSummary({background:true})});
-window.CRM={async start(){enabled=true;clearTimeout(pollTimer);try{const result=await request('/api/crm/sync/start',{method:'POST'});pendingResume=result.state==='paused';refreshSummary()}catch(error){byId('crmImportStatus').textContent=error.message}},async stop(){enabled=false;pendingResume=false;clearTimeout(pollTimer);try{await request('/api/crm/sync/stop',{method:'POST'});refreshSummary()}catch(error){byId('crmImportStatus').textContent=error.message}}};
+async function syncHosted(){
+ clearTimeout(hostedTimer);
+ if(document.hidden||hostedInFlight)return;
+ hostedInFlight=true;
+ let retry=60;
+ try{
+  const response=await fetch('/api/crm/sync/start',{method:'POST'});
+  if(response.status===401){hostedState={state:'error',message:'Sign in again to resume live sync.'};return}
+  retry=Math.max(60,Number(response.headers.get('Retry-After'))||0);
+  const result=await response.json();
+  if(!response.ok)throw Error(result.detail||'LeadSquared refresh failed. Saved data remains available.');
+  hostedState=result;
+  retry=result.retry_seconds;
+ }catch(error){
+  hostedState={state:'error',message:error instanceof SyntaxError?'LeadSquared refresh failed. Saved data remains available.':error.message};
+ }finally{
+  hostedInFlight=false;
+  byId('crmImportStatus').textContent=hostedState.message;
+  if(hostedState.state==='complete')refreshSummary({background:true});
+ }
+ if(!document.hidden)hostedTimer=setTimeout(syncHosted,retry*1000);
+}
+function startHosted(){
+ if(hostedState)return;
+ hostedState={state:'running',message:'Refreshing saved LeadSquared data…'};
+ byId('crmImportStatus').textContent=hostedState.message;
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncHosted()});
+ window.addEventListener('online',syncHosted);
+ syncHosted();
+}
+window.CRM={startHosted,async start(){enabled=true;clearTimeout(pollTimer);try{const result=await request('/api/crm/sync/start',{method:'POST'});pendingResume=result.state==='paused';refreshSummary()}catch(error){byId('crmImportStatus').textContent=error.message}},async stop(){enabled=false;pendingResume=false;clearTimeout(pollTimer);try{await request('/api/crm/sync/stop',{method:'POST'});refreshSummary()}catch(error){byId('crmImportStatus').textContent=error.message}}};
 function selectRange(kind,fetchRows=true){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const [year,month,day]=today.split('-').map(Number);
  let from=new Date(Date.UTC(year,month-1,day,12)),to=new Date(from);

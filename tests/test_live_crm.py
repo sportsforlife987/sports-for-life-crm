@@ -2,6 +2,7 @@ import json
 import csv
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +11,40 @@ from backend import live_crm
 
 
 class LiveCRMTests(unittest.TestCase):
+    def test_hosted_sync_resumes_after_a_failed_page(self):
+        original_connect = live_crm.connect
+
+        @contextmanager
+        def connect_with_lock():
+            with original_connect() as con:
+                if getattr(con, 'dialect', 'sqlite') == 'sqlite':
+                    con.create_function('pg_try_advisory_xact_lock', 2, lambda *_: True)
+                yield con
+
+        requested = []
+
+        def remote(keys, endpoint, payload):
+            page = payload['Paging']['PageIndex']
+            requested.append(page)
+            if requested == [1, 2]:
+                raise RuntimeError('Transient upstream failure')
+            return ([self.lead(100), self.lead(101)] if page == 1 else [self.lead(102)], 3)
+
+        with patch.object(live_crm, 'connect', connect_with_lock), patch.object(live_crm, 'HOSTED_PAGE_SIZE', 2):
+            def step():
+                return live_crm.hosted_step(('fake', 'fake'), remote, lambda value: value)
+
+            self.assertEqual(step()['state'], 'running')
+            with self.assertRaises(RuntimeError):
+                step()
+            self.assertEqual(step()['state'], 'complete')
+            self.assertEqual(step()['state'], 'complete')
+
+        self.assertEqual(requested, [1, 2, 2])
+        self.assertIsNone(live_crm.metadata_value('hosted_sync_cursor'))
+        with original_connect() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM api_records').fetchone()[0], 3)
+
     def test_core_sync_does_not_call_activity_endpoints(self):
         live_crm.initialize();live_crm.STOP.clear()
         endpoints=[]

@@ -1,9 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const path = require('node:path');
 const hosted = process.env.TEST_HOSTED === '1';
-const elements=new Map();let requests=0,aborted=0,crmStarts=0,crmStops=0;
+const elements=new Map();let requests=0,aborted=0,crmStarts=0,crmStops=0,hostedStarts=0;
 const get=id=>{if(!elements.has(id))elements.set(id,{value:id==='source'?'live':id==='start'?'2026-11-05':id==='end'?'2026-11-05':'',disabled:false,textContent:'',hidden:false,classList:{toggle(){}},setAttribute(){},addEventListener(){},reportValidity(){return true}});return elements.get(id)};
-const context={Intl,Date,Set,Map,URLSearchParams,AbortController,setTimeout,clearTimeout,console,window:{CRM:{start(){crmStarts++},stop(){crmStops++}}},document:{getElementById:get,querySelectorAll:()=>[],addEventListener(){}},fetch:(url,options)=>{
+const context={Intl,Date,Set,Map,URLSearchParams,AbortController,setTimeout,clearTimeout,console,window:{CRM:{start(){crmStarts++},stop(){crmStops++},startHosted(){hostedStarts++}}},document:{getElementById:get,querySelectorAll:()=>[],addEventListener(){}},fetch:(url,options)=>{
  if(url==='/api/status')return Promise.resolve({ok:true,json:async()=>({connected:true,hosted})});
  requests++;
  return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>{aborted++;reject(new DOMException('Stopped','AbortError'))}));
@@ -13,6 +13,7 @@ vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname, '
  await new Promise(setImmediate);
  assert.equal(requests,0,'Configured credentials must not fetch leads on page load');
  assert.equal(crmStarts,0,'Saved CRM initialization must not start backend sync');
+ assert.equal(hostedStarts,Number(hosted),'Only the hosted dashboard starts automatic saved-data sync');
  if (hosted) {
    assert.equal(get('connectionLabel').textContent,'LeadSquared connected');
    assert.equal(get('source').value,'live');

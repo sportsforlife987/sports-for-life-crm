@@ -101,6 +101,8 @@ async function init() {
    $('startLive').disabled = true;
    $('stopLive').disabled = false;
    $('liveState').textContent = 'Connected · choose a date range to fetch leads';
+   if (window.CRM) window.CRM.startHosted?.();
+   else document.addEventListener('DOMContentLoaded', () => window.CRM?.startHosted(), {once: true});
   }
   connectionState(status.connected);
  } catch (error) {
