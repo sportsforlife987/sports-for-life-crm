@@ -13,7 +13,7 @@ def main():
     if not access or not secret:
         raise SystemExit("Both keys are required. No changes saved.")
     from dotenv import dotenv_values
-    target = Path(__file__).resolve().parent / ".env"
+    target = Path(__file__).resolve().parents[1] / ".env"
     values = dict(dotenv_values(target))
     values.update(LEADSQUARED_ACCESS_KEY=access, LEADSQUARED_SECRET_KEY=secret)
     # JSON quoting is compatible with dotenv's double-quoted values.

@@ -9,8 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, timedelta, timezone
 
-import crm_store
-import crm_enrichment
+from backend import crm_store
+from backend import crm_enrichment
 
 DB = crm_store.ROOT / 'local_data' / 'live_crm.sqlite3'
 LOCK = threading.Lock()
@@ -477,7 +477,7 @@ def sync_enrichment(keys, call, started):
 
 
 def run(keys, call, normalize):
-    import database as storage
+    from backend import database as storage
     try:
         with storage.sync_lease(DB) as acquired:
             if not acquired:
@@ -599,7 +599,7 @@ def query(view, page, q, start, end, sports=None, outcome='', basis='modified', 
     if view == 'unique':
         # Use the same reference-backed centre assignment shown in Sports Flow.
         # Keep original Location/Training Centre fields intact for comparison.
-        import sports_centres
+        from backend import sports_centres
         with connect() as con:
             tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             references = dict(con.execute('SELECT lead_key,centre FROM sports_reference_centres')) if 'sports_reference_centres' in tables else {}

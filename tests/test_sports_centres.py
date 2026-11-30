@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-import live_crm
-import sports_centres
+from backend import live_crm
+from backend import sports_centres
 
 
 class CentreReferenceTests(unittest.TestCase):

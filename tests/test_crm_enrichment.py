@@ -4,10 +4,10 @@ import unittest
 from pathlib import Path
 from datetime import datetime, timezone
 from unittest.mock import patch
-import crm_enrichment as enrichment
-import crm_store
-import live_crm
-import sports_flow
+from backend import crm_enrichment as enrichment
+from backend import crm_store
+from backend import live_crm
+from backend import sports_flow
 
 
 class EnrichmentTests(unittest.TestCase):

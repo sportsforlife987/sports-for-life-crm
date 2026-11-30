@@ -5,9 +5,9 @@ from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import date, timedelta
 
-import crm_store
-import live_crm
-import sports_centres
+from backend import crm_store
+from backend import live_crm
+from backend import sports_centres
 
 WORKBOOK_STAGE = crm_store.ROOT / 'local_data' / 'master_crm_stage.sqlite3'
 REPORTS = {'overview', 'leads', 'calls', 'interest', 'trials', 'registrations'}

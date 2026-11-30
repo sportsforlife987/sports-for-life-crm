@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import app
-import live_crm
+from backend import app
+from backend import live_crm
 
 
 class LiveCRMTests(unittest.TestCase):

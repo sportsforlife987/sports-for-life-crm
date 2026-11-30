@@ -9,8 +9,8 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-import database
-import local_postgres
+from backend import database
+from scripts import local_postgres
 
 
 class PostgreSQLFixture:

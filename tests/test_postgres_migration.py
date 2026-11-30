@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import postgres_migration as migration
+from scripts import postgres_migration as migration
 
 
 @contextmanager

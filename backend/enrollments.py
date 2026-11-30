@@ -9,8 +9,8 @@ from pathlib import Path
 import threading
 from uuid import uuid4
 
-import crm_store
-import live_crm
+from backend import crm_store
+from backend import live_crm
 
 SHEET = 'October New Enrollments'
 HEADERS = ['Enrollment ID','Academy ID','Player DB ID','Player Name','Player Gender','Registered By',
@@ -129,8 +129,8 @@ def import_file(path, sheet=None, filename=None, *, mail_period=None):
         raise ValueError('Workbook changed while importing. Retry the saved file.')
     initialize()
     # Install change tracking before publishing the new dataset.
-    import data_changes
-    import database
+    from backend import data_changes
+    from backend import database
     data_changes.install([('enrollments', database.target(live_crm.DB))],
                          tables=('enrollments', 'enrollment_imports'))
     with WRITE_LOCK, live_crm.connect() as con:

@@ -7,7 +7,7 @@ instead of maintaining a second subtly different implementation in SQL.
 from datetime import datetime, timedelta
 import json
 
-import crm_store as crm
+from backend import crm_store as crm
 
 ASCII_FOLD = str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')
 

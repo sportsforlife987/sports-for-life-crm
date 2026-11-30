@@ -128,7 +128,7 @@ def project(con, prospect_id, row):
     ready = con.execute("SELECT value FROM sync_meta WHERE key='enrichment_snapshot_started_at'").fetchone()
     if ready:
         # A lead created after this snapshot has unknown task coverage until the next scan.
-        import live_crm
+        from backend import live_crm
         if not row.get('Created On') or row['Created On'] <= live_crm.api_date(ready[0]):
             counts = con.execute('SELECT phone,followup FROM task_counts WHERE prospect_id=?', (prospect_id,)).fetchone()
             phone, followup = tuple(counts) if counts else (0, 0)

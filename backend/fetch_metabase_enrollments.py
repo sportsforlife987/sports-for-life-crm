@@ -14,9 +14,9 @@ import sys
 from threading import Event
 from tempfile import TemporaryDirectory
 
-import database
-import enrollments
-from crm_store import IST
+from backend import database
+from backend import enrollments
+from backend.crm_store import IST
 
 SUBJECT = "NEW Enrollment RAW DATA(GMAIL FOR SFL METABASE)"
 STATE = database.ROOT / "local_data" / "metabase-mail"

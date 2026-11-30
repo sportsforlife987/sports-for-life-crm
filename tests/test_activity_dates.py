@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-import live_crm
+from backend import live_crm
 
 
 class ActivityDateTests(unittest.TestCase):

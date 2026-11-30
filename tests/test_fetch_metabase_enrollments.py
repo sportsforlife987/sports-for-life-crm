@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
 
-import fetch_metabase_enrollments as worker
+from backend import fetch_metabase_enrollments as worker
 
 
 class EnrollmentMailTests(unittest.TestCase):

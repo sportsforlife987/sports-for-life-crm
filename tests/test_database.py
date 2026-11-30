@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 from pathlib import Path
-import database
+from backend import database
 
 
 class CompatibilityTests(unittest.TestCase):

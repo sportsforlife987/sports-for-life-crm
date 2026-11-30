@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-import database
+from backend import database
 
 
 def targets():

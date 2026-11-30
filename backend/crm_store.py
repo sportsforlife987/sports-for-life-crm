@@ -4,7 +4,7 @@ import hashlib
 import importlib.util
 import json
 import sqlite3
-import database as storage
+from backend import database as storage
 import threading
 from functools import lru_cache
 from contextlib import contextmanager
@@ -13,7 +13,7 @@ from pathlib import Path
 from zipfile import ZipFile
 import xml.etree.ElementTree as ET
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DB = ROOT / 'local_data' / 'master_crm.sqlite3'
 REFERENCE = ROOT / 'Master CRM' / 'Master_CRM_File_Optimized V3 (5).xlsx'
 CLEANER = ROOT / 'Master CRM' / 'V4-cleaner'
@@ -260,7 +260,7 @@ def register_table_fields(con, view, preserve_manual):
         manual = str(row.get('Lead Number', '')).strip().casefold().startswith('manual')
         row = unique_row(row, trial_done, locations, opportunity_overrides=not preserve_manual) if view == 'unique' and not (preserve_manual and manual) else row
         if view=='unique' and (references or aliases):
-            import sports_centres
+            from backend import sports_centres
             row['Location (Mapped)'],_=sports_centres.resolve(identity(row.get('Lead Number')),row.get('Location',''),references,aliases)
         if view=='unique' and preserve_manual and not manual and row.get('Lead Phone Follow UpTask Count','') == '' and row.get('Phone Call Count','') == '':
             row['Counter']=''  # Unknown task coverage is distinct from a verified zero.
@@ -320,7 +320,7 @@ def column_clauses(filters, trial, exclude=None):
 def filter_options(view='unique', database=None, preserve_manual=False, column=None, filters=None, search='', q=''):
     if view not in ('master', 'unique'): raise ValueError('Choose a valid sheet.')
     if isinstance(storage.target(database or DB), storage.PostgresTarget):
-        import postgres_views
+        from backend import postgres_views
         return postgres_views.filter_options(view, database, preserve_manual, column, filters, search, q)
     source = 'raw r' if view == 'master' else 'current c JOIN raw r ON r.id=c.raw_id'
     trial = 'c.trial_done' if view == 'unique' else '0'
@@ -347,7 +347,7 @@ def query(view='unique',page=1,q='',start='',end='',database=None,preserve_manua
           sports=None,outcome='',basis='modified',filters=None):
     if view not in ('master','unique') or page<1: raise ValueError('Invalid sheet or page.')
     if isinstance(storage.target(database or DB), storage.PostgresTarget):
-        import postgres_views
+        from backend import postgres_views
         return postgres_views.query(view, page, q, start, end, database, preserve_manual,
                                     sports, outcome, basis, filters)
     source = 'raw r' if view=='master' else 'current c JOIN raw r ON r.id=c.raw_id'

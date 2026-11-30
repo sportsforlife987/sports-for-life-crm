@@ -32,7 +32,7 @@ def main():
         except urllib.error.URLError:
             raise RuntimeError("Unable to connect to LeadSquared. Check your network and try again.") from None
 
-    output = Path(__file__).resolve().parent / "local_data" / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    output = Path(__file__).resolve().parents[1] / "local_data" / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     output.mkdir(parents=True)
 
     def save(name, value):

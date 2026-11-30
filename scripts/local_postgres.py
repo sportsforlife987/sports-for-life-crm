@@ -7,7 +7,7 @@ import secrets
 import subprocess
 from urllib.parse import quote
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / 'local_data' / 'postgres-runtime'
 BIN = RUNTIME / 'binaries' / 'pgsql' / 'bin'
 DATA = RUNTIME / 'data'

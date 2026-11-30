@@ -1,6 +1,6 @@
 ## PostgreSQL local database
 
-The local website now uses PostgreSQL. Start it with `python run_website.py`; this also starts the local database when needed. See [POSTGRES_MIGRATION.md](POSTGRES_MIGRATION.md) for the completed validation, startup, recovery and remaining cloud-hosting work. Original SQLite files are retained for recovery. Connection secrets remain server-side in `.env`.
+The local website now uses PostgreSQL. Start it with `python run_website.py`; this also starts the local database when needed. See the [PostgreSQL guide](docs/POSTGRES_MIGRATION.md) for validation, startup, recovery, and remaining cloud-hosting work. Original SQLite files are retained for recovery. Connection secrets remain server-side in `.env`.
 
 ## Live CRM integration
 
@@ -33,15 +33,18 @@ The default dashboard now reads the persistent **Master CRM** and **Unique Leads
 
 **Live LeadSquared preview** is a separate expandable read-only section. It is not automatically appended to Master CRM, because the lead-only endpoint does not contain all of the workbook's activity/task/payment fields. Daily export imports currently provide complete 50-column source records.
 
-For the live preview, run `python setup_env.py` once to save `LEADSQUARED_ACCESS_KEY` and `LEADSQUARED_SECRET_KEY` exclusively in `.env`, or set those variables in the server environment. Host environment values take precedence. Refresh after saving keys. No credentials are returned to the browser.
+For the live preview, run `python -m scripts.setup_env` once to save `LEADSQUARED_ACCESS_KEY` and `LEADSQUARED_SECRET_KEY` exclusively in `.env`, or set those variables in the server environment. Host environment values take precedence. Refresh after saving keys. No credentials are returned to the browser.
 
 Stop the server with Ctrl+C. The database persists across restarts. Keep `local_data` private and back it up; it is ignored by Git. For future hosting, provision persistent database storage and authentication before exposing the app. Do not upload `.env` or reference workbooks as public static files.
 
 ## Repository layout
 
-- The repository root contains the Python backend, database tooling, and `run_website.py`.
+- The repository root contains the website entry points `run_website.py` and `app.py`.
+- `backend/` contains the FastAPI application, CRM logic, integrations, and database access.
 - `web/` contains the frontend.
+- `scripts/` contains setup, migration, and validation commands. Run them from the repository root with `python -m scripts.<module>`.
 - `tests/` contains the Python and JavaScript tests.
+- `docs/` contains the product, design, and PostgreSQL documentation.
 - `local_data/` contains the private local database and runtime data. Git ignores this directory.
 
 Run tests from the repository root. FastAPI's TestClient requires `httpx`.
@@ -58,7 +61,7 @@ Requires Python 3. No packages to install.
 From PowerShell in this folder, run:
 
 ```powershell
-python .\inspect_leadsquared.py
+python -m scripts.inspect_leadsquared
 ```
 
 Enter your Access Key and Secret Key at the hidden prompts. Nothing appears while typing or pasting; press Enter after each key. Keys stay in memory and are not saved.
@@ -159,7 +162,7 @@ Live sync startup preference: saved data first, live sync off by default. No ups
 
 The visible page checks a lightweight saved-data revision every five seconds. PostgreSQL statement triggers mark committed changes across CRM, reference mapping and saved-report tables, once per transaction. Rolled-back and unpublished staging changes do not refresh reports. Changed revisions refresh cards, the current table, active Sports Flow results and saved report lists. Filters, current page (clamped after deletion), expanded centres, draft report dates, and scroll positions are retained. Open column filters and report-name edits defer disruptive updates until editing ends. Hidden tabs stop checks and catch up when visible.
 
-This only reads PostgreSQL; it never enables live LeadSquared sync. New LeadSquared or workbook rows must first be synced/imported into the database. Browser pages opened before this change need one reload. Trigger installation runs at local server startup; new durable database tables added by future features need a server restart or `python data_changes.py`.
+This only reads PostgreSQL; it never enables live LeadSquared sync. New LeadSquared or workbook rows must first be synced/imported into the database. Browser pages opened before this change need one reload. Trigger installation runs at local server startup; new durable database tables added by future features need a server restart or `python -m backend.data_changes`.
 
 ## Enrollments
 

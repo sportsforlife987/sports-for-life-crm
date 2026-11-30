@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from fastapi.testclient import TestClient
-import app
-import crm_store
-import live_crm
+from backend import app
+from backend import crm_store
+from backend import live_crm
 
 
 class CRMFilterTests(unittest.TestCase):

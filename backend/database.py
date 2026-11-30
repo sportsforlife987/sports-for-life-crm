@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import re
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = {'master_crm.sqlite3': 'crm_reference', 'live_crm.sqlite3': 'crm_live',
            'sports_reports.sqlite3': 'crm_reports'}
 

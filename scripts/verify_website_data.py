@@ -5,11 +5,11 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-import app
-import crm_store
-import live_crm
-import sports_centres
-import sports_flow
+from backend import app
+from backend import crm_store
+from backend import live_crm
+from backend import sports_centres
+from backend import sports_flow
 
 
 def verify():

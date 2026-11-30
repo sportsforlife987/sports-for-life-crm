@@ -1,9 +1,9 @@
 import os
 import unittest
 from uuid import uuid4
-import database
-import data_changes
-import local_postgres
+from backend import database
+from backend import data_changes
+from scripts import local_postgres
 
 
 @unittest.skipUnless(os.environ.get('RUN_POSTGRES_TESTS') == '1', 'Requires local PostgreSQL test database.')

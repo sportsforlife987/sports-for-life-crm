@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import enrollments
-import live_crm
+from backend import enrollments
+from backend import live_crm
 
 
 class EnrollmentTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class EnrollmentTests(unittest.TestCase):
     def test_xlsx_upload_closes_file_on_success_and_validation_error(self):
         from openpyxl import Workbook
         from fastapi.testclient import TestClient
-        import app
+        from backend import app
         import gc
         client=TestClient(app.app)
         for valid in (True,False):
@@ -60,7 +60,7 @@ class EnrollmentTests(unittest.TestCase):
         import io
         from openpyxl import load_workbook
         from fastapi.testclient import TestClient
-        import app
+        from backend import app
         enrollments.import_file(self.export([self.row(str(i),**{'Player Name':'=SUM(1,2)'}) for i in range(105)]))
         client=TestClient(app.app)
         params={'sport':'Tennis','direction':'asc','sort':'Enrollment Date'}
@@ -151,7 +151,7 @@ class EnrollmentTests(unittest.TestCase):
 
     def test_http_upload_manual_and_header_filter(self):
         from fastapi.testclient import TestClient
-        import app
+        from backend import app
         client=TestClient(app.app);headers={'Origin':'http://testserver','Content-Type':'application/octet-stream'}
         path=self.export([self.row()])
         response=client.post('/api/enrollments/import?filename=metabase.csv',content=path.read_bytes(),headers=headers)

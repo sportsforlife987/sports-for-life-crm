@@ -6,7 +6,7 @@ import urllib.error
 from unittest.mock import patch
 
 from fastapi import HTTPException
-import leadsquared_client as client
+from backend import leadsquared_client as client
 
 
 class Clock:

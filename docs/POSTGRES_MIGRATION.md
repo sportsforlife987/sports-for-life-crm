@@ -23,8 +23,8 @@ The first transfer preserves payloads as TEXT, including original JSON strings, 
 ## Prepare a local snapshot
 
 ```powershell
-python postgres_migration.py prepare --output local_data/postgres-migration-20261116
-python postgres_migration.py load local_data/postgres-migration-20261116 --dry-run
+python -m scripts.postgres_migration prepare --output local_data/postgres-migration-20261116
+python -m scripts.postgres_migration load local_data/postgres-migration-20261116 --dry-run
 ```
 
 Use a new output folder for every run. Preparation opens source databases read-only and uses SQLite's online backup API so committed WAL data is included. Each database snapshot is internally consistent; the three snapshots are not a single cross-database transaction. Preparation can run while the site is open. For the final cutover, pause sync and stop every app/worker writer before taking a fresh snapshot; a snapshot taken today does not include tomorrow's updates.
@@ -38,8 +38,8 @@ The manifest records columns, defaults, primary keys, unique and ordinary indexe
 1. Provision a private PostgreSQL database and obtain its provider-issued connection URL with the provider's required TLS settings.
 2. Install the optional driver: `python -m pip install -r requirements-postgres.txt`.
 3. Set `POSTGRES_MIGRATION_URL` in the local `.env` file or process environment. Do not paste it into chat, put it in browser code, or pass it as a CLI argument.
-4. Run `python postgres_migration.py load local_data/postgres-migration-20261116`.
-5. Run `python postgres_migration.py verify local_data/postgres-migration-20261116`.
+4. Run `python -m scripts.postgres_migration load local_data/postgres-migration-20261116`.
+5. Run `python -m scripts.postgres_migration verify local_data/postgres-migration-20261116`.
 
 `load` validates the snapshots before connecting, refuses to overwrite any existing target CRM schema, and imports all three schemas in one PostgreSQL transaction. It uses COPY and resets identity sequences above imported IDs. Every table's row count and content fingerprint must match before commit. Failure rolls back imported tables and data. Re-running against existing schemas deliberately refuses; use a separate fresh rehearsal database instead of deleting production data.
 

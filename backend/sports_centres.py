@@ -4,8 +4,8 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-import crm_store
-import live_crm
+from backend import crm_store
+from backend import live_crm
 
 
 def resolve(lead_key, location, references, aliases):

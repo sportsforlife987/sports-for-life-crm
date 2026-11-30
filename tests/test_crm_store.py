@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-import crm_store as store
+from backend import crm_store as store
 
 
 class MasterTests(unittest.TestCase):

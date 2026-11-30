@@ -7,14 +7,14 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-import crm_store
-import database
-import live_crm
-import local_postgres
-import postgres_migration
-import report_export
-import saved_reports
-import sports_flow
+from backend import crm_store
+from backend import database
+from backend import live_crm
+from scripts import local_postgres
+from scripts import postgres_migration
+from backend import report_export
+from backend import saved_reports
+from backend import sports_flow
 
 
 @contextmanager

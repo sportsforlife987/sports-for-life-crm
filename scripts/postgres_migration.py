@@ -12,7 +12,7 @@ import re
 import sqlite3
 from datetime import datetime, timezone
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 SOURCES = {
     'master_crm.sqlite3': 'crm_reference',
     'live_crm.sqlite3': 'crm_live',

@@ -1,13 +1,13 @@
 """Durable report definitions; values are always queried from live CRM."""
 import json
 import sqlite3
-import database as storage
+from backend import database as storage
 from datetime import date, datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 from contextlib import contextmanager
 
-DB = Path(__file__).resolve().parent / 'local_data' / 'sports_reports.sqlite3'
+DB = Path(__file__).resolve().parents[1] / 'local_data' / 'sports_reports.sqlite3'
 
 
 @contextmanager

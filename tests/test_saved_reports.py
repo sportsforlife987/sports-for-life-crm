@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from fastapi.testclient import TestClient
-import app
-import saved_reports
+from backend import app
+from backend import saved_reports
 
 
 class SavedReportTests(unittest.TestCase):

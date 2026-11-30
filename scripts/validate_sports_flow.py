@@ -6,12 +6,12 @@ import json
 from pathlib import Path
 import urllib.request
 
-import crm_store
-import live_crm
-import saved_reports
-import sports_flow
+from backend import crm_store
+from backend import live_crm
+from backend import saved_reports
+from backend import sports_flow
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 WORKBOOK = ROOT / 'Master CRM' / 'Master_CRM_File_Optimized V3 (3).xlsx'
 
 
@@ -128,7 +128,7 @@ def run():
             for field in crm_store.HEADERS:
                 if normalize(field, raw.get(field, '')) != normalize(field, reference.get(field, ''), reference['_epoch1904']):
                     manual_full[field] += 1
-        import sports_centres
+        from backend import sports_centres
         mapped, _ = sports_centres.resolve(key, stored.get('Location', ''), references, aliases)
         value = reference.get('Location (Mapped)', '')
         expected = 'Centre not recorded' if value in ('', None) else str(value)

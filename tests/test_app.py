@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
-import app
+from backend import app
 
 
 class DashboardTests(unittest.TestCase):

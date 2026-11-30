@@ -4,10 +4,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from fastapi.testclient import TestClient
-import app
-import live_crm
-import crm_store
-import sports_flow
+from backend import app
+from backend import live_crm
+from backend import crm_store
+from backend import sports_flow
 
 class SportsFlowTests(unittest.TestCase):
     def api_pivot(self, **kwargs):

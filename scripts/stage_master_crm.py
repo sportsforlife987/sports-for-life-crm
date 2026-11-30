@@ -14,7 +14,7 @@ from zipfile import ZipFile
 from openpyxl import load_workbook
 from openpyxl.utils.cell import range_boundaries
 
-import crm_store
+from backend import crm_store
 
 
 def encode(values):
