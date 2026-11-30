@@ -20,6 +20,8 @@ Provision hosted PostgreSQL and restore the existing local `sfl_crm` data into i
 
 Run scheduled Gmail imports, CRM file imports, and background LeadSquared synchronization from the local runner or a dedicated worker. The hosted dashboard supports authenticated reads and request-scoped updates against the hosted database.
 
+For the live LeadSquared preview, add `LEADSQUARED_ACCESS_KEY` and `LEADSQUARED_SECRET_KEY` as Production secrets in Vercel and redeploy. Live preview is enabled by default after sign-in when both keys are configured. Open **Live LeadSquared preview**, choose a date range, and select **Find leads** to fetch results. The preview does not populate the saved CRM tables.
+
 ## Verify the deployment
 
 1. Open the configured URL. It should redirect to `/login`.

@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id);
 let leads=[], rawRows=[], selected=null, page=1, active=null, connected=false, generation=0, lastPage=null, liveEnabled=false, fetchController=null;
+let hosted = false;
 const dateText=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
 function indiaDay(date=new Date()){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(date)}
 function showDate(v){if(!v)return '—';const text=String(v).replace(' ','T');const d=new Date(/[zZ]$|[+-]\d\d:\d\d$/.test(text)?text:text+'Z');return Number.isNaN(+d)?String(v):dateText.format(d)}
@@ -46,7 +47,7 @@ function headerFetchState(state){
  $('connectionToggle').title=enabled?'Click to pause live fetching':connected?'Click to resume live fetching':'Configure API keys in Settings';
 }
 function stopLive(){
- liveEnabled=false;headerFetchState('Stopped');if(window.CRM)window.CRM.stop();generation++;if(fetchController)fetchController.abort();fetchController=null;
+ liveEnabled=false;headerFetchState('Stopped');if(!hosted&&window.CRM)window.CRM.stop();generation++;if(fetchController)fetchController.abort();fetchController=null;
  $('startLive').disabled=false;$('stopLive').disabled=true;
  $('search').disabled=false;$('more').disabled=false;$('loadAll').disabled=false;
  $('liveState').textContent='Stopped · loaded results kept';
@@ -55,7 +56,7 @@ function stopLive(){
 }
 $('startLive').onclick=()=>{
  if(!connected){$('connection').hidden=false;$('message').textContent='Configure your API keys before starting live fetching.';return}
- liveEnabled=true;headerFetchState('Ready');if(window.CRM)window.CRM.start();$('startLive').disabled=true;$('stopLive').disabled=false;$('source').value='live';
+ liveEnabled=true;headerFetchState('Ready');if(!hosted&&window.CRM)window.CRM.start();$('startLive').disabled=true;$('stopLive').disabled=false;$('source').value='live';
  load(false);
 };
 $('stopLive').onclick=stopLive;
@@ -84,4 +85,29 @@ const ns='http://www.w3.org/2000/svg';const svg=document.createElementNS(ns,'svg
 function shape(tag,attrs,content){const e=document.createElementNS(ns,tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);if(content!==undefined)e.textContent=content;svg.append(e);return e}
 const max=Math.max(4,...bins.map(b=>b.value));const cap=Math.ceil(max/4)*4;for(let i=0;i<=4;i++){const y=20+i*37;shape('line',{x1:44,y1:y,x2:1080,y2:y,stroke:'var(--chart-grid)' ,'stroke-width':1});shape('text',{x:32,y:y+4,'text-anchor':'end',fill:'var(--chart-label)' ,'font-size':11},Math.round(cap*(4-i)/4))}
 const points=bins.map((b,i)=>[44+i*1036/Math.max(1,bins.length-1),168-b.value/cap*148]);if(points.length){shape('path',{d:'M'+points.map(p=>p.join(',')).join(' L')+' L'+points[points.length-1][0]+',168 L44,168 Z',fill:'var(--chart-fill)' });shape('polyline',{points:points.map(p=>p.join(',')).join(' '),fill:'none',stroke:'var(--chart-line)' ,'stroke-width':2.5});points.forEach((p,i)=>{const dot=shape('circle',{cx:p[0],cy:p[1],r:3,fill:'var(--chart-line)' });const title=document.createElementNS(ns,'title');title.textContent=`${bins[i].day}: ${bins[i].value} modified leads`;dot.append(title)});const every=Math.max(1,Math.ceil(bins.length/7));bins.forEach((b,i)=>{if(i%every===0||i===bins.length-1)shape('text',{x:points[i][0],y:196,'text-anchor':i===0?'start':i===bins.length-1?'end':'middle',fill:'var(--chart-label)' ,'font-size':11},b.day.slice(8)+'/'+b.day.slice(5,7))})}$('chart').replaceChildren(svg)}
-async function init(){$('start').value=indiaDay(new Date(Date.now()-6*86400000));$('end').value=indiaDay();$('startLive').disabled=false;$('stopLive').disabled=true;$('liveState').textContent='Live sync is off · saved CRM data remains available';try{const status=await api('/api/status');const signOut=hostedSignOut;if(signOut)signOut.hidden=!status.hosted;connectionState(status.connected);if(connected){liveEnabled=true;headerFetchState();$('startLive').disabled=true;$('stopLive').disabled=false;$('liveState').textContent='LeadSquared enabled · syncing saved lead records';if(window.CRM)await window.CRM.start()}}catch(e){$('message').textContent=e.message}$('livePreview').addEventListener('toggle',()=>{if(!$('livePreview').open&&liveEnabled)stopLive()})}init();
+async function init() {
+ $('start').value = indiaDay(new Date(Date.now() - 6 * 86400000));
+ $('end').value = indiaDay();
+ $('startLive').disabled = false;
+ $('stopLive').disabled = true;
+ $('liveState').textContent = 'Live fetching is off · saved CRM data remains available';
+ try {
+  const status = await api('/api/status');
+  hosted = Boolean(status.hosted);
+  $('hostedSignOut').hidden = !hosted;
+  if (hosted && status.connected) {
+   liveEnabled = true;
+   $('source').value = 'live';
+   $('startLive').disabled = true;
+   $('stopLive').disabled = false;
+   $('liveState').textContent = 'Connected · choose a date range to fetch leads';
+  }
+  connectionState(status.connected);
+ } catch (error) {
+  $('message').textContent = error.message;
+ }
+ $('livePreview').addEventListener('toggle', () => {
+  if (!$('livePreview').open && liveEnabled) stopLive();
+ });
+}
+init();
