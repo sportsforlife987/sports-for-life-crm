@@ -41,7 +41,7 @@ def validate(value):
         raise ValueError('Report settings are required.')
     choices = {'report': {'overview', 'leads', 'calls', 'interest', 'trials', 'registrations'},
                'layout': {'status', 'month', 'month_status'}, 'basis': {'created', 'modified'},
-               'source': {'api', 'all', 'manual', 'workbook'}}
+               'source': {'api', 'all', 'manual', 'workbook', 'leadsquared'}}
     result = {}
     for key, allowed in choices.items():
         if settings.get(key) not in allowed:
@@ -49,6 +49,8 @@ def validate(value):
         result[key] = settings[key]
     if result['source'] == 'workbook' and (result['report'], result['basis']) != ('leads', 'created'):
         raise ValueError('The staged workbook is available for Created On > Leads Created.')
+    if result['source'] == 'leadsquared' and (result['report'], result['basis']) != ('leads', 'created'):
+        raise ValueError('LeadSquared Sport is available for Created On > Leads Created.')
     result['centre_basis'] = settings.get('centre_basis', 'raw')
     if result['centre_basis'] not in ('raw', 'mapped'):
         raise ValueError('Choose recorded or workbook-mapped centres.')

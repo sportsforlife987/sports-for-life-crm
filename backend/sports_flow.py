@@ -50,13 +50,19 @@ def workbook_records(first, last):
         return records
 
 
-def live_records(centre_basis, use_workbook_sport):
+def live_records(centre_basis, use_workbook_sport, leadsquared=False):
     live_crm.initialize()
     with live_crm.connect(snapshot=True) as con:
         con.execute('BEGIN')
         query = 'SELECT c.lead_key,c.trial_done,r.created,r.modified,r.payload'
         tables_sql = ' FROM current c JOIN raw r ON r.id=c.raw_id'
-        if use_workbook_sport:
+        if leadsquared:
+            query = """SELECT a.lead_key, c.trial_done, r.payload, a.payload AS api_payload
+                       FROM api_records a
+                       LEFT JOIN current c ON c.lead_key=a.lead_key
+                       LEFT JOIN raw r ON r.id=c.raw_id"""
+            tables_sql = " ORDER BY a.lead_key"
+        elif use_workbook_sport:
             query += """, CASE WHEN a.lead_key IS NULL THEN json_extract(r.payload,'$."Sports"')
                                ELSE json_extract(p.payload,'$."Sports"') END AS activity_sport"""
             tables_sql += """
@@ -81,13 +87,16 @@ def live_records(centre_basis, use_workbook_sport):
 
 def pivot(report='overview', layout='status', basis='created', source='all',
           start='', end='', sport='', centre='', trial_done_only=False, centre_basis='raw'):
-    if report not in REPORTS or layout not in ('status', 'month', 'month_status') or basis not in ('created', 'modified') or source not in ('api', 'manual', 'all', 'workbook'):
+    if report not in REPORTS or layout not in ('status', 'month', 'month_status') or basis not in ('created', 'modified') or source not in ('api', 'manual', 'all', 'workbook', 'leadsquared'):
         raise ValueError('Choose a valid report, layout, date basis and source.')
     if centre_basis not in ('raw', 'mapped'):
         raise ValueError('Choose recorded or workbook-mapped centres.')
     workbook = source == 'workbook'
+    leadsquared = source == 'leadsquared'
     if workbook and (report, basis) != ('leads', 'created'):
         raise ValueError('The staged workbook is available for Created On > Leads Created.')
+    if leadsquared and (report, basis) != ('leads', 'created'):
+        raise ValueError('LeadSquared Sport is available for Created On > Leads Created.')
     try:
         first = date.fromisoformat(start).isoformat() if start else ''
         last = (date.fromisoformat(end) + timedelta(days=1)).isoformat() if end else ''
@@ -97,24 +106,33 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         raise ValueError('Start date must be on or before end date.')
     activity_field = ACTIVITY_DATE_FIELDS.get(report) if basis == 'modified' else None
     date_label = 'Created On' if basis == 'created' else DATE_LABELS.get(activity_field, 'Modified On')
-    use_workbook_sport = not workbook and (report, basis) == ('leads', 'created')
+    use_workbook_sport = not (workbook or leadsquared) and (report, basis) == ('leads', 'created')
     if workbook:
         records = workbook_records(first, last)
         centre_basis = 'mapped'
         completed, watermarks = None, {}
     else:
-        records, locations, report_locations, reference_centres, completed, watermarks = live_records(centre_basis, use_workbook_sport)
+        records, locations, report_locations, reference_centres, completed, watermarks = live_records(centre_basis, use_workbook_sport, leadsquared)
     groups = defaultdict(Counter)
     children = defaultdict(lambda: defaultdict(Counter))
     totals = Counter()
     sports = set(); centres = set(); months = set(); statuses = set()
     summary = Counter(); undated = 0; report_count = 0
     unmapped = 0; reference_used = 0; centre_sources = Counter()
+    seen_prospects = set()
     for record in records:
         manual = str(record['lead_key']).strip().casefold().startswith('manual')
-        if source == 'api' and manual or source == 'manual' and not manual:
+        if source in ('api', 'leadsquared') and manual or source == 'manual' and not manual:
             continue
-        stamp = record[basis] or ''
+        if leadsquared:
+            api = json.loads(record['api_payload'])
+            prospect_id = str(api.get('ProspectID') or '').strip().casefold()
+            if not prospect_id or prospect_id in seen_prospects:
+                continue
+            seen_prospects.add(prospect_id)
+            stamp = live_crm.api_date(api.get('CreatedOn'))
+        else:
+            stamp = record[basis] or ''
         row = record['workbook_row'] if workbook else None
         if activity_field:
             row = json.loads(record['payload'])
@@ -131,17 +149,20 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             row_centre = '(blank)' if mapped in ('', None) else str(mapped)
             centre_source = 'workbook'
         else:
-            if row is None:
-                row = json.loads(record['payload'])
-            if not manual:
-                row = crm_store.unique_row(row, record['trial_done'], locations, opportunity_overrides=False)
-            if use_workbook_sport:
-                activity_sport = row.get('Sports') if manual else record['activity_sport']
-                row_sport = label(crm_store.workbook_sport(activity_sport, row.get('Source Campaign'),
-                                                          row.get('Sport')), 'Unclassified sport')
+            if leadsquared:
+                row = json.loads(record['payload']) if record['payload'] else live_crm.map_row(api)
+                row_sport = str(api.get('mx_Sport') or '').strip() or '[No Value]'
             else:
-                row_sport = label(row.get('Sports'), '') or label(row.get('Sport'), 'Unclassified sport')
-            row_sport = SPORT_NAMES.get(row_sport.casefold(), row_sport)
+                row = json.loads(record['payload'])
+                if not manual:
+                    row = crm_store.unique_row(row, record['trial_done'], locations, opportunity_overrides=False)
+                if use_workbook_sport:
+                    activity_sport = row.get('Sports') if manual else record['activity_sport']
+                    row_sport = label(crm_store.workbook_sport(activity_sport, row.get('Source Campaign'),
+                                                              row.get('Sport')), 'Unclassified sport')
+                else:
+                    row_sport = label(row.get('Sports'), '') or label(row.get('Sport'), 'Unclassified sport')
+                row_sport = SPORT_NAMES.get(row_sport.casefold(), row_sport)
             row_centre = (label(row.get('Location'), '') or label(row.get('Location9'), '')
                           or label(row.get('Training Centre'), 'Unclassified centre'))
             if centre_basis == 'mapped':
