@@ -10,6 +10,14 @@ COOKIE = "__Host-sfl_session"
 SESSION_SECONDS = 8 * 60 * 60
 
 
+class SetupCredentialsRejected(Exception):
+    """The supplied setup credentials do not match the deployment."""
+
+
+class AdminNotRegistered(Exception):
+    """The hosted database has no registered admin."""
+
+
 def connect():
     import psycopg
     return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5, prepare_threshold=None)
@@ -26,7 +34,7 @@ def matches(value, expected):
 def register(username, setup_password, password):
     if not (matches(username, os.environ["CRM_HOSTED_USERNAME"]) and
             matches(setup_password, os.environ["CRM_HOSTED_PASSWORD"])):
-        return False
+        raise SetupCredentialsRejected
     salt = token_bytes(16)
     digest = password_hash(password, salt)
     with connect() as db:
@@ -55,10 +63,10 @@ def register(username, setup_password, password):
 def login(username, password):
     with connect() as db:
         if not db.execute("SELECT to_regclass('public.sfl_admin')").fetchone()[0]:
-            return None
+            raise AdminNotRegistered
         admin = db.execute("SELECT username, salt, password_hash FROM public.sfl_admin WHERE id").fetchone()
         if not admin:
-            return None
+            raise AdminNotRegistered
         digest = password_hash(password, admin[1])
         if not (matches(username, admin[0]) and compare_digest(digest, admin[2])):
             return None

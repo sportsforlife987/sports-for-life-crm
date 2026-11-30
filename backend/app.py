@@ -142,15 +142,19 @@ async def account_action(action: str, request: Request):
         if action == "register":
             setup_password = fields["setup_password"]
             if not await run_in_threadpool(hosted_auth.register, username, setup_password, password):
-                raise HTTPException(403, "Setup details were rejected or an admin already exists. Try signing in.")
+                raise HTTPException(409, "An admin account already exists. Sign in with the password chosen during setup.")
             return {"next": "/login"}
         token = await run_in_threadpool(hosted_auth.login, username, password)
         if not token:
-            raise HTTPException(401, "Check your username and password. If this is your first visit, set up the admin.")
+            raise HTTPException(401, "Use the username and sign-in password you chose during admin setup.")
         response = JSONResponse({"next": "/"})
         response.set_cookie(hosted_auth.COOKIE, token, max_age=hosted_auth.SESSION_SECONDS,
                             secure=True, httponly=True, samesite="strict")
         return response
+    except hosted_auth.SetupCredentialsRejected:
+        raise HTTPException(403, "Use the Production username and setup password from Vercel.") from None
+    except hosted_auth.AdminNotRegistered:
+        raise HTTPException(409, "No admin account has been created yet. Select Set up the admin account below.") from None
     except Error:
         raise HTTPException(503, "CRM sign-in is temporarily unavailable. Try again shortly.") from None
 
