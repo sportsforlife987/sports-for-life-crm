@@ -577,8 +577,8 @@ def hosted_step(keys, call, normalize):
                     ('Hosted LeadSquared sync', now.astimezone(crm_store.IST).isoformat())).lastrowid
             ingest(rows, cursor['batch'], connection=con)
         if len(rows) < HOSTED_PAGE_SIZE or (total is not None and page * HOSTED_PAGE_SIZE >= total):
-            for key in ('lead_sync_completed_at', 'completed_at'):
-                con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', (key, cursor['started']))
+            con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('lead_sync_completed_at', cursor['started']))
+            con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('completed_at', datetime.now(timezone.utc).isoformat()))
             con.execute("DELETE FROM sync_meta WHERE key='hosted_sync_cursor'")
             return {'state': 'complete', 'message': 'Saved LeadSquared data refreshed.', 'retry_seconds': 60}
         cursor['page'] += 1

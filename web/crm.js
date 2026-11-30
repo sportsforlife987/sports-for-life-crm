@@ -30,11 +30,13 @@ async function rows({quiet=false}={}){
 }
 let lastCompletedSync=null;
 function renderLastSync(){
- const label=byId('lastSyncTime');if(!lastCompletedSync){label.textContent='No completed sync yet';return}
+ const label=byId('lastSyncTime');
+ const progress=hostedState&&hostedState.state!=='complete'?hostedState.message+' · ':'';
+ if(!lastCompletedSync){label.textContent=progress+'No completed sync yet';return}
  const stamp=new Date(lastCompletedSync);if(Number.isNaN(stamp.getTime())){label.textContent='Last sync time unavailable';return}
  const minutes=Math.max(0,Math.floor((Date.now()-stamp.getTime())/60000));
  const age=minutes<1?'just now':minutes<60?`${minutes} min ago`:minutes<1440?`${Math.floor(minutes/60)} hr ${minutes%60} min ago`:`${Math.floor(minutes/1440)} days ago`;
- label.textContent='Lead sync '+stamp.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' IST · '+age;
+ label.textContent=progress+'Last completed sync '+stamp.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' IST · '+age;
  label.title='Last completed lead-record sync. Activity enrichment is disabled; saved activity values may be older.';
 }
 setInterval(renderLastSync,60000);
@@ -78,6 +80,7 @@ async function syncHosted(){
  }finally{
   hostedInFlight=false;
   byId('crmImportStatus').textContent=hostedState.message;
+  renderLastSync();
   if(hostedState.state==='complete')refreshSummary({background:true});
  }
  if(!document.hidden)hostedTimer=setTimeout(syncHosted,retry*1000);
@@ -86,6 +89,7 @@ function startHosted(){
  if(hostedState)return;
  hostedState={state:'running',message:'Refreshing saved LeadSquared data…'};
  byId('crmImportStatus').textContent=hostedState.message;
+ renderLastSync();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncHosted()});
  window.addEventListener('online',syncHosted);
  syncHosted();
