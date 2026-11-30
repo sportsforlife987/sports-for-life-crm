@@ -1,0 +1,189 @@
+/* Sports Flow is a read-only pivot over the complete stored Unique Leads set. */
+(function(){
+const $=id=>document.getElementById(id), expanded=new Set();let active=false, data=null, generation=0, timer=null, loading=false, pendingReload=false, savedTimer=null;
+const names={overview:'Sports overview',leads:'Leads created',calls:'Call outcomes',interest:'Connected outcomes',trials:'Trial status',registrations:'Registration status'};
+function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
+function options(id,values,label){const select=$(id),chosen=select.value;select.replaceChildren(new Option(label,''),...values.map(v=>new Option(v,v)));if(chosen&&!values.includes(chosen))select.add(new Option(chosen+' (no matches)',chosen));select.value=chosen}
+function month(v){if(v==='Undated')return v;const [y,m]=v.split('-').map(Number);return new Intl.DateTimeFormat('en-IN',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(y,m-1,1)))}
+function settings(){return {centre_basis:$('flowCentreBasis').value,report:$('flowReport').value,layout:$('flowLayout').value,basis:$('flowBasis').value,source:$('flowSource').value,sport:$('flowSport').value,centre:$('flowCentre').value,start:$('flowStart').value,end:$('flowEnd').value,trial_done_only:$('flowReport').value==='registrations'&&$('flowTrialOnly').checked}}
+let saved=[],selectedId=null,savedRequestVersion=0;
+async function savedRequest(url,options){const response=await fetch(url,options);const result=await response.json();if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'Could not save reports. Try again.');return result}
+function panel(id,open){$(id).hidden=!open;$(id==='flowSavedPanel'?'flowSavedToggle':'flowSaveToggle').setAttribute('aria-expanded',String(open))}
+function renderSaved(){const list=$('flowSavedList');list.replaceChildren();$('flowSavedToggle').textContent=`Saved reports (${saved.length})`;if(!saved.length){list.append(node('p','No saved reports yet. Set up your filters, then choose Save report.'));return}for(const report of saved){const row=node('div');row.className='flowSavedRow';const info=node('div');const open=node('button',report.name);open.type='button';open.className='flowSavedOpen secondary';open.onclick=()=>openSaved(report);const s=report.settings;info.append(open,node('p',`${names[s.report]} · ${s.basis==='created'?'Created On':'Modified On'} · ${s.sport||'All sports'} · ${s.centre||'All centres'} · ${s.start||'Earliest'} to ${s.end||'Latest'}`));const remove=node('button','Delete');remove.type='button';remove.className='secondary';remove.setAttribute('aria-label',`Delete saved report ${report.name}`);remove.onclick=async()=>{if(!confirm(`Delete saved report “${report.name}”?`))return;remove.disabled=true;try{await savedRequest('/api/crm/sports-reports/'+report.id,{method:'DELETE'});if(selectedId===report.id){selectedId=null;$('flowSaveUpdate').hidden=true}await refreshSaved();$('flowSavedMessage').textContent='Saved report deleted.'}catch(e){$('flowSavedMessage').textContent=e.message;remove.disabled=false}};const actions=node('div');actions.className='flowSavedActions';const edit=node('button','Edit');edit.type='button';edit.className='secondary';edit.dataset.reportEdit=report.id;edit.setAttribute('aria-label',`Edit name of saved report ${report.name}`);edit.onclick=()=>editSavedName(report,info,actions,open);actions.append(edit,remove);row.append(info,actions);list.append(row)}}
+function focusSavedEdit(id){[...document.querySelectorAll('[data-report-edit]')].find(b=>b.dataset.reportEdit===id)?.focus()}
+function editSavedName(report,info,actions,open){
+if(info.querySelector('form'))return;
+const form=node('form');form.className='flowSavedRename';
+const label=node('label','Report name'),input=node('input');input.id='rename-'+report.id;input.name='name';input.value=report.name;input.required=true;input.maxLength=100;label.htmlFor=input.id;
+const buttons=node('div'),save=node('button','Save name'),cancel=node('button','Cancel');buttons.className='flowSavedActions';save.type='submit';cancel.type='button';cancel.className='secondary';
+const error=node('p');error.className='flowSavedError';error.setAttribute('role','alert');
+cancel.onclick=()=>{renderSaved();focusSavedEdit(report.id)};
+form.onkeydown=e=>{if(e.key==='Escape'&&!save.disabled){e.preventDefault();cancel.click()}};
+form.onsubmit=async e=>{e.preventDefault();if(!form.reportValidity())return;save.disabled=cancel.disabled=input.disabled=true;error.textContent='';save.textContent='Saving…';
+try{const updated=await savedRequest('/api/crm/sports-reports/'+report.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:input.value})});if(selectedId===report.id)$('flowSaveName').value=updated.name;await refreshSaved();focusSavedEdit(report.id);$('flowSavedMessage').textContent=`Renamed to “${updated.name}”. Saved filters are unchanged.`}
+catch(e){error.textContent=e.message;save.disabled=cancel.disabled=input.disabled=false;save.textContent='Save name';input.focus()}};
+buttons.append(save,cancel);form.append(label,input,buttons,error);open.hidden=true;actions.hidden=true;info.prepend(form);input.focus();input.select();
+}
+async function refreshSaved(){const run=++savedRequestVersion;const result=await savedRequest('/api/crm/sports-reports');if(run!==savedRequestVersion)return;saved=result.reports;renderSaved()}
+function openSaved(report){selectedId=report.id;const ids={centre_basis:'flowCentreBasis',report:'flowReport',layout:'flowLayout',basis:'flowBasis',source:'flowSource',sport:'flowSport',centre:'flowCentre',start:'flowStart',end:'flowEnd'};for(const [key,id]of Object.entries(ids)){const input=$(id),value=report.settings[key]??(key==='centre_basis'?'raw':'');if(input.tagName==='SELECT'&&![...input.options].some(o=>o.value===value))input.add(new Option(value,value));input.value=value} showDateView(report.settings.basis);$('flowTrialOnly').checked=report.settings.trial_done_only;expanded.clear();for(const name of report.expanded)expanded.add(name);$('flowSaveName').value=report.name;$('flowSaveUpdate').hidden=false;$('flowSavedMessage').textContent=`Opened “${report.name}”. Showing current synced values.`;panel('flowSaveForm',false);load()}
+async function saveCurrent(update){if(!$('flowSaveForm').reportValidity())return;const buttons=[$('flowSaveNew'),$('flowSaveUpdate')];buttons.forEach(b=>b.disabled=true);try{if(!data)throw Error('Apply filters and wait for the report before saving.');const report=await savedRequest('/api/crm/sports-reports'+(update?'/'+selectedId:''),{method:update?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('flowSaveName').value,settings:data.filters,expanded:[...expanded]})});selectedId=report.id;$('flowSaveUpdate').hidden=false;await refreshSaved();panel('flowSaveForm',false);panel('flowSavedPanel',true);$('flowSavedMessage').textContent=`“${report.name}” saved. Its values use the latest synced data.`}catch(e){$('flowSavedMessage').textContent=e.message}finally{buttons.forEach(b=>b.disabled=false)}}
+async function exportReport(format){
+if(!data)return;
+const buttons=[$('flowExportExcel'),$('flowExportCsv')];buttons.forEach(b=>b.disabled=true);
+$('flowSavedMessage').textContent='Preparing download…';
+try{const response=await fetch('/api/crm/sports-flow/export?'+new URLSearchParams({...data.filters,format}));if(!response.ok){const error=await response.json();throw Error(error.detail||'Export failed. Try again.')}const blob=await response.blob(),url=URL.createObjectURL(blob),link=node('a');link.href=url;link.download=response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1]||`sports-flow.${format}`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);$('flowSavedMessage').textContent='Report downloaded with all matching centres and totals.'}catch(error){$('flowSavedMessage').textContent=error.message}finally{buttons.forEach(b=>b.disabled=false)}
+}
+$('flowExportExcel').onclick=()=>exportReport('xlsx');$('flowExportCsv').onclick=()=>exportReport('csv');
+$('flowSavedToggle').onclick=async()=>{panel('flowSavedPanel',$('flowSavedPanel').hidden);try{await refreshSaved()}catch(e){$('flowSavedMessage').textContent=e.message}};
+$('flowSaveToggle').onclick=()=>{panel('flowSaveForm',$('flowSaveForm').hidden);if(!$('flowSaveForm').hidden)$('flowSaveName').focus()};
+$('flowSaveCancel').onclick=()=>panel('flowSaveForm',false);$('flowSaveForm').onsubmit=e=>{e.preventDefault();saveCurrent(false)};$('flowSaveUpdate').onclick=()=>saveCurrent(true);
+refreshSaved().catch(e=>{$('flowSavedMessage').textContent=e.message});
+const dateChoices = [$('flowViewCreated'), $('flowViewModified')];
+const reportChoices = [...$('flowReportChoices').querySelectorAll('[data-report]')];
+for (const button of reportChoices) {
+  button.onclick = () => {
+    if ($('flowReport').value === button.dataset.report) return;
+    $('flowReport').value = button.dataset.report;
+    expanded.clear();
+    load();
+  };
+}
+const filterDrawer = $('flowFilterDrawer');
+$('flowOpenFilters').onclick = () => filterDrawer.showModal();
+$('flowCloseFilters').onclick = () => filterDrawer.close();
+
+const createdSummaryQuery = new URLSearchParams({
+  report: 'leads', layout: 'month', basis: 'created', source: 'all',
+  centre_basis: 'raw', start: '2026-04-01'
+});
+let createdSummaryRequest;
+async function loadCreatedSummary({background = false} = {}) {
+  createdSummaryRequest?.abort();
+  const request = new AbortController();
+  createdSummaryRequest = request;
+  const status = $('flowCreatedSummaryStatus');
+  if (!background) status.textContent = 'Loading lead counts…';
+  try {
+    const params = new URLSearchParams(createdSummaryQuery);
+    params.set('end', new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Kolkata'}).format(new Date()));
+    const response = await fetch('/api/crm/sports-flow?' + params, {signal: request.signal});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || 'Live lead counts are unavailable.');
+    if (request.signal.aborted) return;
+    const table = $('flowCreatedSummaryTable');
+    const headings = node('tr');
+    const months = result.columns.map(({key}) => {
+      const [year, number] = key.split('-');
+      return `${year} - M${number} (${month(key).split(' ')[0]} ${year.slice(-2)})`;
+    });
+    for (const text of ['Sport', ...months, 'Grand Total']) {
+      const th = node('th', text);
+      th.scope = 'col';
+      headings.append(th);
+    }
+    function summaryRow(row) {
+      const tr = node('tr');
+      const th = node('th', row.name);
+      th.scope = 'row';
+      tr.append(th);
+      for (const value of row.values) tr.append(node('td', value ? value.toLocaleString() : ''));
+      tr.append(node('td', row.total.toLocaleString()));
+      return tr;
+    }
+    table.tHead.replaceChildren(headings);
+    table.tBodies[0].replaceChildren(...result.rows.map(summaryRow));
+    table.tFoot.replaceChildren(summaryRow(result.totals));
+    $('flowCreatedSummaryWrap').hidden = false;
+    status.textContent = '';
+  } catch (error) {
+    if (!request.signal.aborted) {
+      status.textContent = $('flowCreatedSummaryWrap').hidden
+        ? 'Could not load live lead counts. Use Refresh report to retry.'
+        : 'Could not refresh lead counts. Showing the last loaded totals.';
+    }
+  }
+}
+
+$('flowBack').onclick = () => {
+  const previous = dateChoices.find(button => button.dataset.basis === $('flowBasis').value);
+  ++generation;
+  clearTimeout(timer);
+  loading = false;
+  pendingReload = false;
+  data = null;
+  $('flowTable').removeAttribute('aria-busy');
+  showDateView(null);
+  previous?.focus();
+};
+function showDateView(basis) {
+  const summary = $('flowCreatedSummary');
+  const showSummary = basis === 'created';
+  if (showSummary && summary.hidden) loadCreatedSummary();
+  if (!showSummary) createdSummaryRequest?.abort();
+  summary.hidden = !showSummary;
+  $('flowBasis').value = basis || 'created';
+  $('flowReportContent').hidden = !basis;
+  $('flowDateChoices').hidden = Boolean(basis);
+  $('flowIntro').hidden = Boolean(basis);
+  $('flowViewLabel').textContent = basis === 'modified' ? 'Modified On' : 'Created On';
+  if (!basis && filterDrawer.open) filterDrawer.close();
+  $('flowReportActions').hidden = !basis;
+  for (const button of dateChoices) {
+    button.setAttribute('aria-pressed', String(button.dataset.basis === basis));
+  }
+}
+for (const button of dateChoices) {
+  button.onclick = () => {
+    if (button.getAttribute('aria-pressed') === 'true') return;
+    data = null;
+    expanded.clear();
+    $('flowTable').hidden = true;
+    $('flowEmpty').hidden = true;
+    $('flowExpand').disabled = true;
+    $('flowScope').textContent = '';
+    for (const id of ['flowLeads', 'flowConnected', 'flowTrials', 'flowRegistered']) $(id).textContent = '—';
+    const created = button.dataset.basis === 'created';
+    $('flowReport').value = created ? 'leads' : 'calls';
+    $('flowLayout').value = created ? 'status' : 'month_status';
+    $('flowSource').value = 'all';
+    $('flowStart').value = '2026-04-01';
+    $('flowEnd').value = '';
+    showDateView(button.dataset.basis);
+    $('flowBack').focus();
+    load();
+  };
+}
+function controls(){
+  const workbookOption = $('flowSource').querySelector('[value="workbook"]');
+  workbookOption.disabled = $('flowBasis').value !== 'created' || $('flowReport').value !== 'leads';
+  if (workbookOption.disabled && $('flowSource').value === 'workbook') $('flowSource').value = 'all';
+  const workbook = $('flowSource').value === 'workbook';
+  $('flowCentreBasis').disabled = workbook;
+  if (workbook) $('flowCentreBasis').value = 'mapped';
+  for (const button of reportChoices) {
+    button.setAttribute('aria-pressed', String(button.dataset.report === $('flowReport').value));
+  }
+  const overview=$('flowReport').value==='overview';$('flowLayout').querySelector('[value="month_status"]').disabled=overview;if(overview&&$('flowLayout').value==='month_status')$('flowLayout').value='month';$('flowTrialFilter').hidden=$('flowReport').value!=='registrations'}
+function paint(){if(!data)return;const totalColumn=!(['overview','leads'].includes(data.filters.report)&&data.filters.layout==='status');const grouped=data.columns.some(c=>c.group);const head=node('tr'),label=node('th','Sport / centre');label.scope='col';head.append(label);const sub=node('tr');if(grouped){label.rowSpan=2;for(const group of [...new Set(data.columns.map(c=>c.group))]){const th=node('th',month(group));th.colSpan=data.columns.filter(c=>c.group===group).length;th.scope='colgroup';head.append(th)}for(const col of data.columns){const th=node('th',col.label);th.scope='col';sub.append(th)}}else{for(const col of data.columns){const th=node('th',data.filters.layout==='month'?month(col.label):col.label);th.scope='col';head.append(th)}}if(totalColumn){const th=node('th','Grand total');th.scope='col';if(grouped)th.rowSpan=2;head.append(th)}const basisRow = node('tr');
+const basisLabel = node('th', data.date_label + (data.filters.layout === 'status' ? '' : ' Month'));
+basisLabel.className = 'flowDateBand';
+basisLabel.dataset.basis = data.filters.basis;
+basisLabel.colSpan = data.columns.length + 1 + Number(totalColumn);
+basisRow.append(basisLabel);
+$('flowHead').replaceChildren(basisRow, head, ...(grouped ? [sub] : []));
+const body=document.createDocumentFragment();function values(tr,row){for(const n of row.values){const td=node('td',n.toLocaleString());if(n===0)td.className='flowZero';tr.append(td)}if(totalColumn)tr.append(node('td',row.total.toLocaleString()))}
+for(const sport of data.rows){const tr=node('tr');tr.className='flowSportRow';const th=node('th');th.scope='row';const button=node('button');button.type='button';button.className='flowSportButton';button.setAttribute('aria-expanded',String(expanded.has(sport.name)));button.setAttribute('aria-label',`${expanded.has(sport.name)?'Collapse':'Expand'} ${sport.name} centres`);const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#arrow');svg.setAttribute('aria-hidden','true');svg.append(use);button.append(svg,node('span',sport.name),node('small',`${sport.centres.length} centres`));button.onclick=()=>{expanded.has(sport.name)?expanded.delete(sport.name):expanded.add(sport.name);paint();const replacement=[...document.querySelectorAll('.flowSportButton')].find(b=>b.querySelector('span').textContent===sport.name);replacement?.focus()};th.append(button);tr.append(th);values(tr,sport);body.append(tr);if(expanded.has(sport.name)){for(const centre of sport.centres){const row=node('tr');row.className='flowCentreRow';const title=node('th',centre.name);title.scope='row';row.append(title);values(row,centre);body.append(row)}}}
+$('flowBody').replaceChildren(body);const foot=node('tr');foot.append(node('th','Grand total'));values(foot,data.totals);$('flowFoot').replaceChildren(foot);$('flowExpand').textContent=data.rows.length&&data.rows.every(r=>expanded.has(r.name))?'Collapse all centres':'Expand all centres';$('flowExpand').disabled=data.rows.length===0;
+}
+async function load({background=false}={}){if(!active||$('flowReportContent').hidden)return;if(background&&loading){pendingReload=true;return}if(background&&!$('flowCreatedSummary').hidden)loadCreatedSummary({background:true});loading=true;clearTimeout(timer);if(!background)controls();const run=++generation;const params=background&&data?{...data.filters}:settings(),wrap=$('flowTable').parentElement,scrollLeft=wrap.scrollLeft,scrollTop=wrap.scrollTop;for(const id of ['flowExportExcel','flowExportCsv','flowSaveToggle'])$(id).disabled=true;if(!background)$('flowStatus').textContent='Loading all matching unique leads…';$('flowTable').setAttribute('aria-busy','true');$('flowRefresh').disabled=true;
+try{const response=await fetch('/api/crm/sports-flow?'+new URLSearchParams(params));const result=await response.json();if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'The report could not be loaded. Use Refresh report to retry.');if(run!==generation)return;data=result;for(const id of ['flowExportExcel','flowExportCsv','flowSaveToggle'])$(id).disabled=false;options('flowSport',data.sports,'All sports');options('flowCentre',data.centres,'All centres');for(const [id,key]of [['flowLeads','leads'],['flowConnected','connected'],['flowTrials','trials_done'],['flowRegistered','registrations_done']])$(id).textContent=(data.summary[key]||0).toLocaleString();$('flowReportTitle').textContent=names[params.report];const workbook=params.source==='workbook';const description=workbook?'Master CRM workbook rows':params.source==='api'?'API leads':params.source==='manual'?'manual records':'API and manual records';$('flowScope').textContent=`${data.report_count.toLocaleString()} ${workbook?"":"unique "}${description} · ${params.start||'Earliest available'} to ${params.end||'latest available'} · ${data.date_label} in IST · ${params.centre_basis==='mapped'?'Workbook mapped centres':'Recorded locations'}`;
+const notes={leads:'One count per distinct Lead Number, grouped by sport and centre. Excel row counts may include repeated Lead Numbers.',overview:'Measures can overlap. Expand a sport to inspect its centres.',calls:'Counts are leads by latest call outcome, not the number of calls.',interest:'Only leads whose recorded Lead Outcome is Connected are included.',trials:'Only leads with a recorded or workbook-derived trial status are included.',registrations:params.trial_done_only?'Only completed-trial leads with a recorded registration status are included.':'Only leads with a recorded registration status are included.'};$('flowStatus').textContent=(workbook?'Counts the workbook’s saved Unique Leads rows by sport and mapped centre.':notes[params.report])+(params.centre_basis==='mapped'?` ${data.unmapped_centres.toLocaleString()} leads have no matching centre mapping.`:'')+(data.undated?` ${data.undated.toLocaleString()} selected leads have no ${data.date_label} date.`:'');$('flowEmpty').hidden=data.report_count>0;$('flowTable').hidden=data.report_count===0;const synced=data.completed_at?new Date(data.completed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'not yet completed';const pending=['phone_completed_at','trial_completed_at','registration_completed_at'].filter(k=>!data.mapping_watermarks[k]);$('flowCoverage').textContent=workbook?'Master CRM workbook snapshot. Choose API and manual records in Filters for the live view.':`Last completed sync: ${synced}${data.completed_at?' IST':''}. Current sync: ${data.sync.state}. ${pending.length?'Some activity backfills are pending; counts are partial.':'Activity backfills have completed.'} API totals include accumulated accessible records; deleted or inaccessible leads may remain in saved history. ${data.summary.manual||0} manual records are included in this selected population.`;paint();if(background){wrap.scrollLeft=scrollLeft;wrap.scrollTop=scrollTop}
+}catch(error){if(run!==generation)return;$('flowStatus').textContent=error.message;if(background){window.dispatchEvent(new CustomEvent('crm:refreshfailed'));return}$('flowTable').hidden=true;for(const id of ['flowLeads','flowConnected','flowTrials','flowRegistered'])$(id).textContent='—';$('flowScope').textContent='Report unavailable. Refresh to retry.';$('flowExpand').disabled=true;}finally{if(run===generation){$('flowTable').removeAttribute('aria-busy');$('flowRefresh').disabled=false;if(background&&data)for(const id of ['flowExportExcel','flowExportCsv','flowSaveToggle'])$(id).disabled=false;loading=false;if(active&&pendingReload){pendingReload=false;load({background:true})}else if(active)timer=setTimeout(()=>load({background:true}),60000)}}}
+window.SportsFlow={open(){if(active)return;active=true;document.body.classList.add('sportsView');$('sportsFlow').hidden=false;$('sportsTab').setAttribute('aria-pressed','true');$('masterTab').setAttribute('aria-pressed','false');$('uniqueTab').setAttribute('aria-pressed','false');showDateView(null)},close(){createdSummaryRequest?.abort();if(filterDrawer.open)filterDrawer.close();active=false;loading=false;pendingReload=false;++generation;clearTimeout(timer);document.body.classList.remove('sportsView');$('sportsFlow').hidden=true;$('sportsTab').setAttribute('aria-pressed','false')}};
+function refreshSavedChanges(){clearTimeout(savedTimer);if(document.querySelector('.flowSavedRename')){savedTimer=setTimeout(refreshSavedChanges,1500);return}refreshSaved().catch(()=>window.dispatchEvent(new CustomEvent('crm:refreshfailed')))}
+window.addEventListener('crm:datachanged',()=>{refreshSavedChanges();if(active)load({background:true})});
+$('flowFilters').onsubmit=event=>{event.preventDefault();filterDrawer.close();expanded.clear();load()};for(const id of ['flowCentreBasis','flowLayout','flowSource','flowSport','flowCentre','flowTrialOnly'])$(id).onchange=()=>{if(id==='flowSport'||id==='flowCentreBasis')$('flowCentre').value='';expanded.clear();load()};$('flowRefresh').onclick=()=>{
+  if (!$('flowCreatedSummary').hidden) loadCreatedSummary();
+  load();
+};$('flowReset').onclick=()=>{const basis=$('flowBasis').value,report=$('flowReport').value,source=$('flowSource').value;$('flowFilters').reset();$('flowReport').value=report;$('flowSource').value=source;if(source==='workbook')$('flowEnd').value='2026-11-17';showDateView(basis);expanded.clear();load()};$('flowExpand').onclick=()=>{if(!data)return;const all=data.rows.every(r=>expanded.has(r.name));expanded.clear();if(!all)for(const r of data.rows)expanded.add(r.name);paint()};controls();
+})();

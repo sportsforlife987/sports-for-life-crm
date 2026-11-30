@@ -1,0 +1,223 @@
+"""Read-only sport and centre pivots over CRM and staged workbook records."""
+import json
+import sqlite3
+from collections import Counter, defaultdict
+from contextlib import closing
+from datetime import date, timedelta
+
+import crm_store
+import live_crm
+import sports_centres
+
+WORKBOOK_STAGE = crm_store.ROOT / 'local_data' / 'master_crm_stage.sqlite3'
+REPORTS = {'overview', 'leads', 'calls', 'interest', 'trials', 'registrations'}
+ACTIVITY_DATE_FIELDS = {'calls': 'ActivityDate', 'interest': 'ActivityDate',
+                        'trials': 'ActivityDate2', 'registrations': 'ActivityDate4'}
+DATE_LABELS = {'ActivityDate': 'Phone Call Task Modified On', 'ActivityDate2': 'Trial Modified On',
+               'ActivityDate4': 'Registration Task Modified On'}
+SPORT_NAMES = {s.casefold(): s for s in ('Badminton', 'Basketball', 'Chess', 'Cricket',
+               'Football', 'Skating', 'Squash', 'Swimming', 'Table Tennis', 'Tennis', 'eSports')}
+OVERVIEW = ['Leads', 'Connected', 'Not connected', 'Outcome not recorded',
+            'Interested', 'Trials done', 'Registrations done']
+STATUS_ORDER = {
+    'calls': ['Connected', 'Not Connected', 'Not recorded'],
+    'interest': ['Conversation in Progress', 'Interested', 'Not Eligible', 'Not Interested', 'Not recorded'],
+    'trials': ['Future Trial', 'Not Interested', 'Trail Done', 'Trail Rescheduled', 'Trial Follow-up', 'Trial Status Not Updated'],
+    'registrations': ['Not Interested', 'Registration Done', 'Registration Not Done'],
+}
+
+
+def label(value, missing='Not recorded'):
+    text = str(value if value is not None else '').strip()
+    return missing if text.casefold() in ('', '0', '[no value]', 'null_value') else text
+
+
+def workbook_records(first, last):
+    if not WORKBOOK_STAGE.is_file():
+        raise ValueError('The staged Master CRM workbook is unavailable.')
+    headers = crm_store.HEADERS + crm_store.DERIVED
+    with closing(sqlite3.connect(WORKBOOK_STAGE.as_uri() + '?mode=ro', uri=True)) as con:
+        rows = con.execute("""
+            SELECT lead_key, cells FROM unique_cached
+            WHERE (? = '' OR json_extract(cells, '$[8]') >= ?)
+              AND (? = '' OR json_extract(cells, '$[8]') < ?)
+            ORDER BY excel_row
+        """, (first, first, last, last))
+        records = []
+        for key, payload in rows:
+            row = dict(zip(headers, json.loads(payload)))
+            records.append({'lead_key': key.removeprefix('text:'), 'created': row['Created On'], 'workbook_row': row})
+        return records
+
+
+def live_records(centre_basis, use_workbook_sport):
+    live_crm.initialize()
+    with live_crm.connect(snapshot=True) as con:
+        con.execute('BEGIN')
+        query = 'SELECT c.lead_key,c.trial_done,r.created,r.modified,r.payload'
+        tables_sql = ' FROM current c JOIN raw r ON r.id=c.raw_id'
+        if use_workbook_sport:
+            query += """, CASE WHEN a.lead_key IS NULL THEN json_extract(r.payload,'$."Sports"')
+                               ELSE json_extract(p.payload,'$."Sports"') END AS activity_sport"""
+            tables_sql += """
+                LEFT JOIN api_records a ON a.lead_key=c.lead_key
+                LEFT JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
+            """
+        records = con.execute(query + tables_sql).fetchall()
+        locations = {r[0]: r[1] for r in con.execute('SELECT source,target FROM locations')}
+        tables = con.table_names() if getattr(con, 'dialect', 'sqlite') == 'postgres' else set()
+        if 'sports_locations' not in tables:
+            con.execute('CREATE TABLE IF NOT EXISTS sports_locations(source TEXT PRIMARY KEY,target TEXT)')
+        report_locations = {r[0]: r[1] for r in con.execute('SELECT source,target FROM sports_locations')}
+        if 'sports_reference_centres' not in tables:
+            con.execute('CREATE TABLE IF NOT EXISTS sports_reference_centres(lead_key TEXT PRIMARY KEY,centre TEXT)')
+        reference_centres = {r[0]: r[1] for r in con.execute('SELECT lead_key,centre FROM sports_reference_centres')}
+        if centre_basis == 'mapped' and not report_locations:
+            raise ValueError('Workbook centre mapping is unavailable. Choose recorded locations.')
+        completed = con.execute("SELECT value FROM sync_meta WHERE key='completed_at'").fetchone()
+        watermarks = {r[0]: r[1] for r in con.execute("SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','trial_completed_at','registration_completed_at')")}
+    return records, locations, report_locations, reference_centres, completed, watermarks
+
+
+def pivot(report='overview', layout='status', basis='created', source='all',
+          start='', end='', sport='', centre='', trial_done_only=False, centre_basis='raw'):
+    if report not in REPORTS or layout not in ('status', 'month', 'month_status') or basis not in ('created', 'modified') or source not in ('api', 'manual', 'all', 'workbook'):
+        raise ValueError('Choose a valid report, layout, date basis and source.')
+    if centre_basis not in ('raw', 'mapped'):
+        raise ValueError('Choose recorded or workbook-mapped centres.')
+    workbook = source == 'workbook'
+    if workbook and (report, basis) != ('leads', 'created'):
+        raise ValueError('The staged workbook is available for Created On > Leads Created.')
+    try:
+        first = date.fromisoformat(start).isoformat() if start else ''
+        last = (date.fromisoformat(end) + timedelta(days=1)).isoformat() if end else ''
+    except (ValueError, OverflowError):
+        raise ValueError('Choose valid dates.') from None
+    if first and last and first >= last:
+        raise ValueError('Start date must be on or before end date.')
+    activity_field = ACTIVITY_DATE_FIELDS.get(report) if basis == 'modified' else None
+    date_label = 'Created On' if basis == 'created' else DATE_LABELS.get(activity_field, 'Modified On')
+    use_workbook_sport = not workbook and (report, basis) == ('leads', 'created')
+    if workbook:
+        records = workbook_records(first, last)
+        centre_basis = 'mapped'
+        completed, watermarks = None, {}
+    else:
+        records, locations, report_locations, reference_centres, completed, watermarks = live_records(centre_basis, use_workbook_sport)
+    groups = defaultdict(Counter)
+    children = defaultdict(lambda: defaultdict(Counter))
+    totals = Counter()
+    sports = set(); centres = set(); months = set(); statuses = set()
+    summary = Counter(); undated = 0; report_count = 0
+    unmapped = 0; reference_used = 0; centre_sources = Counter()
+    for record in records:
+        manual = str(record['lead_key']).strip().casefold().startswith('manual')
+        if source == 'api' and manual or source == 'manual' and not manual:
+            continue
+        stamp = record[basis] or ''
+        row = record['workbook_row'] if workbook else None
+        if activity_field:
+            row = json.loads(record['payload'])
+            activity_date = row.get(activity_field)
+            if label(activity_date, ''):
+                if isinstance(activity_date, (int, float)):
+                    activity_date = crm_store.clean_value(activity_field, activity_date)
+                stamp = activity_date or stamp
+        if first and stamp < first or last and (not stamp or stamp >= last):
+            continue
+        if workbook:
+            row_sport = str(row.get('Sports') or '(blank)')
+            mapped = row.get('Location (Mapped)')
+            row_centre = '(blank)' if mapped in ('', None) else str(mapped)
+            centre_source = 'workbook'
+        else:
+            if row is None:
+                row = json.loads(record['payload'])
+            if not manual:
+                row = crm_store.unique_row(row, record['trial_done'], locations, opportunity_overrides=False)
+            if use_workbook_sport:
+                activity_sport = row.get('Sports') if manual else record['activity_sport']
+                row_sport = label(crm_store.workbook_sport(activity_sport, row.get('Source Campaign'),
+                                                          row.get('Sport')), 'Unclassified sport')
+            else:
+                row_sport = label(row.get('Sports'), '') or label(row.get('Sport'), 'Unclassified sport')
+            row_sport = SPORT_NAMES.get(row_sport.casefold(), row_sport)
+            row_centre = (label(row.get('Location'), '') or label(row.get('Location9'), '')
+                          or label(row.get('Training Centre'), 'Unclassified centre'))
+            if centre_basis == 'mapped':
+                row_centre, centre_source = sports_centres.resolve(record['lead_key'], row.get('Location', ''), reference_centres, report_locations)
+        sports.add(row_sport)
+        if not sport or sport == row_sport:
+            centres.add(row_centre)
+        if sport and row_sport != sport or centre and row_centre != centre:
+            continue
+        call = label(row.get('Lead Outcome'))
+        interest = label(row.get('Lead Connected Outcome'))
+        trial = label(row.get('Trail Status'))
+        registration = label(row.get('Registration Status'))
+        summary['leads'] += 1
+        if centre_basis == 'mapped':
+            reference_used += centre_source == 'reference_lead'
+            centre_sources[centre_source] += 1
+        unmapped += centre_basis == 'mapped' and row_centre == 'Unmapped centre'
+        summary['connected'] += call == 'Connected'
+        summary['trials_done'] += trial == 'Trail Done'
+        summary['registrations_done'] += registration == 'Registration Done'
+        summary['manual'] += manual
+        month = stamp[:7] if stamp else 'Undated'
+        undated += not bool(stamp)
+        if report == 'interest' and call != 'Connected':
+            continue
+        if report == 'trials' and trial == 'Not recorded':
+            continue
+        if report == 'registrations' and (registration == 'Not recorded' or trial_done_only and trial != 'Trail Done'):
+            continue
+        status = {'overview':'Leads', 'leads':'Leads', 'calls':call, 'interest':interest,
+                  'trials':trial, 'registrations':registration}[report]
+        if workbook and layout == 'status':
+            status = 'Count of Lead Number'
+        statuses.add(status); months.add(month); report_count += 1
+        metrics = {'Leads':1, 'Connected':int(call == 'Connected'),
+                   'Not connected':int(call == 'Not Connected'),
+                   'Outcome not recorded':int(call == 'Not recorded'),
+                   'Interested':int(call == 'Connected' and interest == 'Interested'),
+                   'Trials done':int(trial == 'Trail Done'),
+                   'Registrations done':int(registration == 'Registration Done')}
+        if layout == 'status':
+            values = metrics if report == 'overview' else {status:1}
+        elif layout == 'month' or report == 'overview':
+            values = {month:1}
+        else:
+            values = {month + '|' + status:1}
+        groups[row_sport].update(values)
+        children[row_sport][row_centre].update(values)
+        totals.update(values)
+    ordered_months = sorted(months, key=lambda x:(x == 'Undated', x))
+    preferred = STATUS_ORDER.get(report, ['Leads'])
+    ordered_statuses = [s for s in preferred if s in statuses] + sorted(statuses - set(preferred))
+    if layout == 'status':
+        columns = [{'key':s,'label':s,'group':''} for s in (OVERVIEW if report == 'overview' else ordered_statuses)]
+    elif layout == 'month' or report == 'overview':
+        columns = [{'key':m,'label':m,'group':''} for m in ordered_months]
+    else:
+        columns = [{'key':m+'|'+s,'label':s,'group':m} for m in ordered_months for s in ordered_statuses]
+
+    def pack(name, values):
+        counts = [values[c['key']] for c in columns]
+        total = values['Leads'] if report == 'overview' and layout == 'status' else sum(counts)
+        return {'name':name, 'values':counts, 'total':total}
+
+    rows = []
+    for name in sorted(groups, key=lambda x:(x == 'Unclassified sport', x.casefold())):
+        entry = pack(name, groups[name])
+        entry['centres'] = [pack(c, values) for c,values in sorted(children[name].items(), key=lambda x:x[0].casefold())]
+        rows.append(entry)
+    return {'columns':columns, 'rows':rows, 'totals':pack('Grand total', totals),
+            'summary':dict(summary), 'report_count':report_count, 'undated':undated,
+            'date_label':date_label, 'unmapped_centres':unmapped,
+            'reference_centres_used':reference_used, 'centre_assignment_sources':dict(centre_sources),
+            'sports':sorted(sports), 'centres':sorted(centres),
+            'completed_at':completed[0] if completed else None,
+            'mapping_watermarks':watermarks, 'sync':dict(live_crm.STATE),
+            'filters':{'report':report,'layout':layout,'basis':basis,'source':source,
+                       'start':start,'end':end,'sport':sport,'centre':centre,'trial_done_only':trial_done_only,'centre_basis':centre_basis}}
