@@ -1,10 +1,13 @@
-"""Local-only, read-only LeadSquared browser."""
+"""LeadSquared CRM dashboard and API."""
+from base64 import b64encode
+from hmac import compare_digest
 import json
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import urllib.request
 import urllib.error
+from urllib.parse import urlsplit
 import tempfile
 from backend import crm_store
 from backend import live_crm
@@ -24,7 +27,13 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = "https://api-in21.leadsquared.com/v2/"
 IST = timezone(timedelta(hours=5, minutes=30))
 app = FastAPI(title="Lead explorer", docs_url=None, redoc_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+HOSTED = os.environ.get("VERCEL") == "1"
+HOSTED_ORIGIN = os.environ.get("CRM_HOSTED_ORIGIN", "").rstrip("/")
+HOSTED_HOST = urlsplit(HOSTED_ORIGIN).hostname
+ALLOWED_HOSTS = [HOSTED_HOST] if HOSTED and HOSTED_HOST else ["127.0.0.1", "localhost", "testserver"]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
+
+
 def configured_keys():
     # Host environment takes precedence. Never copy hosted secrets to a file.
     values = dotenv_values(ROOT / ".env", interpolate=False)
@@ -34,12 +43,35 @@ def configured_keys():
 
 
 @app.middleware("http")
-async def local_only(request: Request, call_next):
+async def protect_dashboard(request: Request, call_next):
+    if HOSTED:
+        username = os.environ.get("CRM_HOSTED_USERNAME")
+        password = os.environ.get("CRM_HOSTED_PASSWORD")
+        if (not HOSTED_HOST or HOSTED_ORIGIN != f"https://{HOSTED_HOST}" or
+                not username or ":" in username or not password or
+                os.environ.get("CRM_DATABASE_BACKEND") != "postgres" or
+                not os.environ.get("DATABASE_URL", "").strip()):
+            return JSONResponse({"detail": "Hosted CRM configuration is incomplete."}, status_code=503,
+                                headers={"Cache-Control": "no-store"})
+        expected = b"Basic " + b64encode(f"{username}:{password}".encode())
+        supplied = request.headers.get("authorization", "").encode()
+        if not compare_digest(supplied, expected):
+            return JSONResponse({"detail": "Sign in to the CRM."}, status_code=401,
+                                headers={"WWW-Authenticate": 'Basic realm="Sports for Life CRM", charset="UTF-8"',
+                                         "Cache-Control": "no-store"})
+
     origin = request.headers.get("origin")
-    if origin and origin != str(request.base_url).rstrip("/"):
-        return JSONResponse({"detail": "Only same-origin local requests are allowed."}, status_code=403)
+    allowed_origin = HOSTED_ORIGIN if HOSTED else str(request.base_url).rstrip("/")
+    if origin and origin != allowed_origin:
+        return JSONResponse({"detail": "Only same-origin requests are allowed."}, status_code=403)
     if request.method != "GET" and not origin:
         return JSONResponse({"detail": "Open the dashboard to make this request."}, status_code=403)
+    if HOSTED and request.method == "POST" and request.url.path in {
+        "/api/crm/sync/start", "/api/crm/sync/stop", "/api/crm/import",
+        "/api/crm/import-reference", "/api/enrollments/import",
+    }:
+        return JSONResponse({"detail": "Run this import or sync from the local CRM."}, status_code=501,
+                            headers={"Cache-Control": "no-store"})
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"

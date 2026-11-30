@@ -1,10 +1,11 @@
 """Persistent Master CRM history and workbook-compatible unique lead projection."""
 import csv
 import hashlib
-import importlib.util
 import json
 import sqlite3
 from backend import database as storage
+from backend import date_rules as DATES
+from backend import numeric_rules as NUMBERS
 import threading
 from functools import lru_cache
 from contextlib import contextmanager
@@ -16,16 +17,6 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 DB = ROOT / 'local_data' / 'master_crm.sqlite3'
 REFERENCE = ROOT / 'Master CRM' / 'Master_CRM_File_Optimized V3 (5).xlsx'
-CLEANER = ROOT / 'Master CRM' / 'V4-cleaner'
-
-def load_rules(name):
-    spec = importlib.util.spec_from_file_location('crm_v4_' + name, CLEANER / (name + '.py'))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-DATES = load_rules('date_rules')
-NUMBERS = load_rules('numeric_rules')
 HEADERS = ['Lead Number','First Name','Last Name','Phone Number','Lead Source','Source Campaign','Sports','Location','Created On','Owner','Interaction Type','ActivityDate','Lead Outcome','Lead Connected Outcome','Lead Not Connected Outcome','Lead Follow Up Date Time','Serviceable','Lead Phone Follow UpTask Count','Phone Call Count','Counter','Phone Call Notes','Notes','ActivityDate2','Book Trail Date Time','Trail Status','Trail Followup Date Time','Trail Reschedule Date Time','Feedback','Feedback Remarks','Notes3','ActivityDate4','Registration Status','Registration Follow Up Date','Registration Not Done Reason','Notes5','ActivityDate6','Payment Status','Status','Payment Follow Up Date Time','Payment Follow Up','Notes7','Total Amount Paid','Status8','Stage','Modified On','Sport','Training Centre','Location9','Ad Name','Ad Set Name']
 DERIVED = ['Modified On Month','Created On Month','Location (Mapped)','Trial Modified On Month','Phone Call Task Modified On Month','Registration Task Modified On Month']
 IST = timezone(timedelta(hours=5, minutes=30))
