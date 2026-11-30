@@ -50,8 +50,8 @@ def load_tests(loader, tests, pattern):
             @unittest.skip('Set RUN_POSTGRES_TESTS=1 after provisioning local PostgreSQL.')
             def test_postgresql_runtime(self): pass
         return loader.loadTestsFromTestCase(OptIn)
-    import test_crm_store, test_live_crm, test_crm_filters, test_crm_enrichment
-    import test_activity_dates, test_sports_flow, test_sports_centres, test_saved_reports
+    from tests import test_crm_store, test_live_crm, test_crm_filters, test_crm_enrichment
+    from tests import test_activity_dates, test_sports_flow, test_sports_centres, test_saved_reports
     suite = unittest.TestSuite()
     for module in (test_crm_store, test_live_crm, test_crm_filters, test_crm_enrichment,
                    test_activity_dates, test_sports_flow, test_sports_centres, test_saved_reports):

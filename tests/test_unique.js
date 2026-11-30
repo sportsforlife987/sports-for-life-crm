@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {unique, timestamp} = require('./web/unique.js');
+const {unique, timestamp} = require('../web/unique.js');
 const result = unique([
   {ProspectAutoId: 12, ModifiedOn: '2026-11-05 01:00:00', FirstName: 'Old'},
   {ProspectAutoId: '12', ModifiedOn: '2026-11-05 03:00:00', FirstName: 'Latest'},

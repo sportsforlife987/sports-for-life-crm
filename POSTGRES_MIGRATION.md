@@ -60,9 +60,9 @@ Before hosted deployment:
 
 ## Verification
 
-Offline migration tests: `python -m unittest test_postgres_migration.py`.
+Offline migration tests: `python -m unittest tests.test_postgres_migration`.
 
-Optional live integration test: set `POSTGRES_MIGRATION_TEST_URL` to a dedicated disposable test database, then run `python -m unittest test_postgres_migration.PostgreSQLIntegrationTests`. The integration test requires no existing CRM schemas, imports fixtures, checks content and generated IDs, and removes only the three schemas it creates. Never point this test variable at a production database.
+Optional live integration test: set `POSTGRES_MIGRATION_TEST_URL` to a dedicated disposable test database, then run `python -m unittest tests.test_postgres_migration.PostgreSQLIntegrationTests`. The integration test requires no existing CRM schemas, imports fixtures, checks content and generated IDs, and removes only the three schemas it creates. Never point this test variable at a production database.
 
 Completed checks:
 
@@ -73,6 +73,6 @@ Completed checks:
 - All eight fresh cutover comparisons matched: `local_data/postgres-cutover-parity.json`.
 - Website, status, summary, Unique Leads, saved reports and Sports Flow HTTP checks passed after restart. `/api/status` reports `database_backend: postgres`.
 
-To rerun local PostgreSQL business tests, set `RUN_POSTGRES_TESTS=1` for the test process and run `python -m unittest test_postgres_runtime.py`. It uses generated schemas only in `sfl_crm_test`, never the application schemas.
+To rerun local PostgreSQL business tests, set `RUN_POSTGRES_TESTS=1` for the test process and run `python -m unittest tests.test_postgres_runtime`. It uses generated schemas only in `sfl_crm_test`, never the application schemas.
 
 The original SQLite regression tests remain available for compatibility. Keeping the original files provides a rollback source; after cutover, returning to an old SQLite snapshot would lose any new PostgreSQL writes unless those changes are reconciled first.

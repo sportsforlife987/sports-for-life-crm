@@ -37,7 +37,19 @@ For the live preview, run `python setup_env.py` once to save `LEADSQUARED_ACCESS
 
 Stop the server with Ctrl+C. The database persists across restarts. Keep `local_data` private and back it up; it is ignored by Git. For future hosting, provision persistent database storage and authentication before exposing the app. Do not upload `.env` or reference workbooks as public static files.
 
-Checks: `python -m unittest test_app.py test_crm_store.py` and `node test_unique.js`. FastAPI's TestClient requires its development dependency `httpx`.
+## Repository layout
+
+- The repository root contains the Python backend, database tooling, and `run_website.py`.
+- `web/` contains the frontend.
+- `tests/` contains the Python and JavaScript tests.
+- `local_data/` contains the private local database and runtime data. Git ignores this directory.
+
+Run tests from the repository root. FastAPI's TestClient requires `httpx`.
+
+```text
+python -m unittest discover
+node --test tests/test_live_controls.cjs tests/test_saved_updates.cjs tests/test_unique.js
+```
 
 ## Command-line sample inspection
 
