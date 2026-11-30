@@ -1,6 +1,4 @@
 """LeadSquared CRM dashboard and API."""
-from base64 import b64encode
-from hmac import compare_digest
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -17,9 +15,11 @@ from backend import report_export
 from backend import leadsquared_client
 from backend import data_changes
 from backend import enrollments
+from backend import hosted_auth
 
 from fastapi import FastAPI, HTTPException, Request, Query
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from dotenv import dotenv_values
 
@@ -31,7 +31,11 @@ HOSTED = os.environ.get("VERCEL") == "1"
 HOSTED_ORIGIN = os.environ.get("CRM_HOSTED_ORIGIN", "").rstrip("/")
 HOSTED_HOST = urlsplit(HOSTED_ORIGIN).hostname
 ALLOWED_HOSTS = [HOSTED_HOST] if HOSTED and HOSTED_HOST else ["127.0.0.1", "localhost", "testserver"]
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
+PUBLIC_AUTH_ROUTES = {
+    ("GET", "/login"), ("GET", "/register"),
+    ("GET", "/auth-assets/access.css"), ("GET", "/auth-assets/access.js"),
+    ("POST", "/api/auth/login"), ("POST", "/api/auth/register"),
+}
 
 
 def configured_keys():
@@ -53,12 +57,6 @@ async def protect_dashboard(request: Request, call_next):
                 not os.environ.get("DATABASE_URL", "").strip()):
             return JSONResponse({"detail": "Hosted CRM configuration is incomplete."}, status_code=503,
                                 headers={"Cache-Control": "no-store"})
-        expected = b"Basic " + b64encode(f"{username}:{password}".encode())
-        supplied = request.headers.get("authorization", "").encode()
-        if not compare_digest(supplied, expected):
-            return JSONResponse({"detail": "Sign in to the CRM."}, status_code=401,
-                                headers={"WWW-Authenticate": 'Basic realm="Sports for Life CRM", charset="UTF-8"',
-                                         "Cache-Control": "no-store"})
 
     origin = request.headers.get("origin")
     allowed_origin = HOSTED_ORIGIN if HOSTED else str(request.base_url).rstrip("/")
@@ -66,6 +64,18 @@ async def protect_dashboard(request: Request, call_next):
         return JSONResponse({"detail": "Only same-origin requests are allowed."}, status_code=403)
     if request.method != "GET" and not origin:
         return JSONResponse({"detail": "Open the dashboard to make this request."}, status_code=403)
+    if HOSTED and (request.method, request.url.path) not in PUBLIC_AUTH_ROUTES:
+        from psycopg import Error
+        try:
+            authorized = await run_in_threadpool(hosted_auth.authenticated, request.cookies.get(hosted_auth.COOKIE))
+        except Error:
+            return JSONResponse({"detail": "CRM sign-in is temporarily unavailable."}, status_code=503,
+                                headers={"Cache-Control": "no-store"})
+        if not authorized:
+            headers = {"Cache-Control": "no-store"}
+            if request.method == "GET" and request.url.path == "/":
+                return RedirectResponse("/login", headers=headers)
+            return JSONResponse({"detail": "Sign in to the CRM."}, status_code=401, headers=headers)
     if HOSTED and request.method == "POST" and request.url.path in {
         "/api/crm/sync/start", "/api/crm/sync/stop", "/api/crm/import",
         "/api/crm/import-reference", "/api/enrollments/import",
@@ -78,6 +88,73 @@ async def protect_dashboard(request: Request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     return response
+
+
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
+
+
+@app.get("/login")
+def login_page():
+    return FileResponse(ROOT / "web" / "login.html")
+
+
+@app.get("/register")
+def register_page():
+    return FileResponse(ROOT / "web" / "register.html")
+
+
+@app.get("/auth-assets/{name}")
+def auth_asset(name: str):
+    if name not in {"access.css", "access.js"}:
+        raise HTTPException(404)
+    return FileResponse(ROOT / "web" / name)
+
+
+@app.post("/api/auth/{action}")
+async def account_action(action: str, request: Request):
+    if not HOSTED or action not in {"login", "register", "logout"}:
+        raise HTTPException(404)
+    from psycopg import Error
+    try:
+        if action == "logout":
+            await run_in_threadpool(hosted_auth.logout, request.cookies[hosted_auth.COOKIE])
+            response = RedirectResponse("/login", status_code=303)
+            response.delete_cookie(hosted_auth.COOKIE, secure=True, httponly=True, samesite="strict")
+            return response
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 4096:
+                raise HTTPException(413, "Sign-in request is too large.")
+            body.extend(chunk)
+        try:
+            fields = json.loads(body)
+        except (ValueError, RecursionError):
+            raise HTTPException(400, "Enter your account details and try again.") from None
+        names = ("username", "password", "setup_password") if action == "register" else ("username", "password")
+        if not isinstance(fields, dict) or any(
+            not isinstance(fields.get(name), str) or not 1 <= len(fields[name]) <= 256 for name in names
+        ):
+            raise HTTPException(400, "Enter your account details and try again.")
+        username, password = fields["username"], fields["password"]
+        if any(not fields[name].isascii() and any(0xD800 <= ord(char) <= 0xDFFF for char in fields[name])
+               for name in names):
+            raise HTTPException(400, "Enter valid account details and try again.")
+        if action == "register":
+            setup_password = fields["setup_password"]
+            if len(password) < 12 or password == setup_password:
+                raise HTTPException(400, "Choose a new password with at least 12 characters.")
+            if not await run_in_threadpool(hosted_auth.register, username, setup_password, password):
+                raise HTTPException(403, "Setup details were rejected or an admin already exists. Try signing in.")
+            return {"next": "/login"}
+        token = await run_in_threadpool(hosted_auth.login, username, password)
+        if not token:
+            raise HTTPException(401, "Check your username and password. If this is your first visit, set up the admin.")
+        response = JSONResponse({"next": "/"})
+        response.set_cookie(hosted_auth.COOKIE, token, max_age=hosted_auth.SESSION_SECONDS,
+                            secure=True, httponly=True, samesite="strict")
+        return response
+    except Error:
+        raise HTTPException(503, "CRM sign-in is temporarily unavailable. Try again shortly.") from None
 
 
 def api_call(keys, endpoint, payload=None, *, stop=None):
@@ -155,7 +232,7 @@ def asset(name: str):
 @app.get("/api/status")
 def status():
     from backend import database
-    return {"connected": bool(configured_keys()), "credential_source": "environment",
+    return {"connected": bool(configured_keys()), "credential_source": "environment", "hosted": HOSTED,
             "database_backend": database.setting('CRM_DATABASE_BACKEND', 'sqlite'),
             "api_requests": leadsquared_client.diagnostics()}
 
