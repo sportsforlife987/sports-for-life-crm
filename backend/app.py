@@ -33,8 +33,9 @@ HOSTED = os.environ.get("VERCEL") == "1"
 HOSTED_ORIGIN = os.environ.get("CRM_HOSTED_ORIGIN", "").rstrip("/")
 HOSTED_HOST = urlsplit(HOSTED_ORIGIN).hostname
 ALLOWED_HOSTS = [HOSTED_HOST] if HOSTED and HOSTED_HOST else ["127.0.0.1", "localhost", "testserver"]
+ENROLLMENT_CRON_PATH = "/api/cron/enrollments"
 PUBLIC_AUTH_ROUTES = {
-    ("GET", "/api/cron/enrollments"),
+    ("GET", ENROLLMENT_CRON_PATH),
     ("GET", "/login"), ("GET", "/register"),
     ("GET", "/auth-assets/access.css"), ("GET", "/auth-assets/access.js"),
     ("POST", "/api/auth/login"), ("POST", "/api/auth/register"),
@@ -93,10 +94,24 @@ async def protect_dashboard(request: Request, call_next):
     return response
 
 
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
+class DeploymentHostMiddleware:
+    def __init__(self, app):
+        self.dashboard = TrustedHostMiddleware(app, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
+        deployment_host = os.environ.get("VERCEL_URL", "") if HOSTED else ""
+        cron_hosts = [*ALLOWED_HOSTS, deployment_host] if deployment_host else ALLOWED_HOSTS
+        self.cron = TrustedHostMiddleware(app, allowed_hosts=cron_hosts, www_redirect=False)
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("method") == "GET" and scope.get("path") == ENROLLMENT_CRON_PATH:
+            await self.cron(scope, receive, send)
+        else:
+            await self.dashboard(scope, receive, send)
 
 
-@app.get("/api/cron/enrollments")
+app.add_middleware(DeploymentHostMiddleware)
+
+
+@app.get(ENROLLMENT_CRON_PATH)
 def fetch_hosted_enrollments(request: Request):
     if not HOSTED:
         raise HTTPException(404)
