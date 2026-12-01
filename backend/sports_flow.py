@@ -95,8 +95,8 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     leadsquared = source == 'leadsquared'
     if workbook and (report, basis) != ('leads', 'created'):
         raise ValueError('The staged workbook is available for Created On > Leads Created.')
-    if leadsquared and (report, basis) != ('leads', 'created'):
-        raise ValueError('LeadSquared Sport is available for Created On > Leads Created.')
+    if leadsquared and report != 'leads':
+        raise ValueError('LeadSquared Sport is available for lead reports.')
     try:
         first = date.fromisoformat(start).isoformat() if start else ''
         last = (date.fromisoformat(end) + timedelta(days=1)).isoformat() if end else ''
@@ -130,7 +130,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             if not prospect_id or prospect_id in seen_prospects:
                 continue
             seen_prospects.add(prospect_id)
-            stamp = live_crm.api_date(api.get('CreatedOn'))
+            stamp = live_crm.api_date(api.get('CreatedOn' if basis == 'created' else 'ModifiedOn'))
         else:
             stamp = record[basis] or ''
         row = record['workbook_row'] if workbook else None

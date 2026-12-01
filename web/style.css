@@ -290,7 +290,9 @@ main{max-width:1920px;padding:36px 30px 28px}
   color: var(--ink);
   font-weight: 650;
 }
-.flowCreatedCentres { margin-top: 24px; }
+.flowCreatedCentres { margin-top: 12px; }
+.flowReportExports { margin-bottom: 16px; }
+#flowFilterDrawer label[hidden] { display: none; }
 #flowCreatedCentresTable { width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 #flowCreatedCentresTable th, #flowCreatedCentresTable td {
   padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: right;
@@ -300,17 +302,6 @@ main{max-width:1920px;padding:36px 30px 28px}
 #flowCreatedCentresTable .flowCentreRow th { padding-inline-start: 36px; font-weight: 400; }
 #flowCreatedCentresTable thead { position: sticky; top: 0; z-index: 1; }
 #flowCreatedCentresTable tfoot { background: var(--selected); font-weight: 650; }
-.flowReportChoices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-.flowReportChoices button[aria-pressed="true"] {
-  color: var(--ink);
-  background: var(--selected);
-  border-color: var(--accent);
-}
 #flowFilterDrawer {
   inset: 0 0 0 auto;
   margin: 0;

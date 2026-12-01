@@ -49,8 +49,8 @@ def validate(value):
         result[key] = settings[key]
     if result['source'] == 'workbook' and (result['report'], result['basis']) != ('leads', 'created'):
         raise ValueError('The staged workbook is available for Created On > Leads Created.')
-    if result['source'] == 'leadsquared' and (result['report'], result['basis']) != ('leads', 'created'):
-        raise ValueError('LeadSquared Sport is available for Created On > Leads Created.')
+    if result['source'] == 'leadsquared' and result['report'] != 'leads':
+        raise ValueError('LeadSquared Sport is available for lead reports.')
     result['centre_basis'] = settings.get('centre_basis', 'raw')
     if result['centre_basis'] not in ('raw', 'mapped'):
         raise ValueError('Choose recorded or workbook-mapped centres.')

@@ -52,6 +52,16 @@
   <strong id="flowViewLabel"></strong>
 </div>
 <form id="flowDateFilter" class="flowFilters flowDateFilter" aria-label="Report dates" aria-describedby="flowDateHint">
+  <label>Report<select id="flowReportView">
+    <option value="by-month">Leads by month</option>
+    <option value="by-centre">Leads by sport and centre</option>
+    <option value="leads">Leads detail</option>
+    <option value="calls">Phone call outcomes</option>
+    <option value="interest">Connected outcomes</option>
+    <option value="trials">Trial data</option>
+    <option value="registrations">Registration status</option>
+    <option value="overview">Sports overview</option>
+  </select></label>
   <label>From<input id="flowDateFrom" type="date"></label>
   <label>Through<input id="flowDateThrough" type="date"></label>
   <div class="flowFilterActions">
@@ -60,6 +70,7 @@
   </div>
   <p id="flowDateHint">Use the same date in both fields to see one day. Dates are in IST.</p>
 </form>
+<div class="flowActions flowReportExports"><button id="flowExportExcel" type="button" class="secondary" disabled>Export Excel</button><button id="flowExportCsv" type="button" class="secondary" disabled>Export CSV</button></div>
 <section id="flowCreatedSummary" class="flowCreatedSummary" aria-labelledby="flowCreatedSummaryTitle" hidden>
   <h2 id="flowCreatedSummaryTitle">Leads Created by Month</h2>
   <p id="flowCreatedSummaryScope">Raw LeadSquared Sport · Created On in IST</p>
@@ -73,10 +84,9 @@
   </div>
   <div id="flowCreatedCentres" class="flowCreatedCentres" hidden>
     <div class="flowTableHeading">
-      <h2 id="flowCreatedCentresTitle">Leads Created by Sport and Centre</h2>
       <button id="flowCreatedCentresExpand" type="button" class="secondary" aria-controls="flowCreatedCentresTable">Expand all centres</button>
     </div>
-    <div class="flowTableWrap" tabindex="0" role="region" aria-labelledby="flowCreatedCentresTitle">
+    <div class="flowTableWrap" tabindex="0" role="region" aria-labelledby="flowCreatedSummaryTitle">
       <table id="flowCreatedCentresTable">
         <thead><tr><th scope="col">Sport / Centre</th><th scope="col">Lead count</th></tr></thead>
         <tbody></tbody>
@@ -85,14 +95,6 @@
     </div>
   </div>
 </section>
-<div id="flowReportChoices" class="flowReportChoices" role="group" aria-label="Sports Flow reports">
-  <button type="button" class="secondary" data-report="leads" aria-pressed="false">Leads Created</button>
-  <button type="button" class="secondary" data-report="calls" aria-pressed="false">Phone Call Outcomes</button>
-  <button type="button" class="secondary" data-report="interest" aria-pressed="false">Connected Outcomes</button>
-  <button type="button" class="secondary" data-report="trials" aria-pressed="false">Trial Data</button>
-  <button type="button" class="secondary" data-report="registrations" aria-pressed="false">Registration Status</button>
-  <button type="button" class="secondary" data-report="overview" aria-pressed="false">Sports Overview</button>
-</div>
 <section id="flowSavedPanel" class="flowSavedPanel" hidden aria-labelledby="flowSavedTitle"><h2 id="flowSavedTitle">Saved reports</h2><p>Saves all applied filters, column layout and expanded sports on this computer. Values refresh from the latest synced API data when opened and every minute while connected. Saved dates stay fixed; leave dates blank to include future leads.</p><div id="flowSavedList"></div></section>
 <form id="flowSaveForm" class="flowSaveForm" hidden><label for="flowSaveName">Report name</label><input id="flowSaveName" maxlength="100" required placeholder="e.g. Football registrations by month"><button type="submit" id="flowSaveNew">Save as new</button><button id="flowSaveUpdate" class="secondary" type="button" hidden>Update saved report</button><button id="flowSaveCancel" class="secondary" type="button">Cancel</button></form>
 <p id="flowSavedMessage" role="status" aria-live="polite"></p>
@@ -114,12 +116,14 @@
 <label id="flowTrialFilter" class="flowCheckbox" hidden><input id="flowTrialOnly" type="checkbox">Completed trials only</label>
 </form>
 </dialog>
+<div id="flowDetailedReport" hidden>
 <p id="flowStatus" role="status" aria-live="polite"></p>
 <div class="flowSummary" aria-label="Selected lead population"><p><strong id="flowLeads">—</strong><span>Unique leads</span></p><p><strong id="flowConnected">—</strong><span>Connected</span></p><p><strong id="flowTrials">—</strong><span>Trials done</span></p><p><strong id="flowRegistered">—</strong><span>Registrations done</span></p></div>
-<div class="flowTableHeading"><div><h2 id="flowReportTitle">Sports overview</h2><p id="flowScope"></p></div><div class="flowActions"><button id="flowExportExcel" type="button" class="secondary" disabled>Export Excel</button><button id="flowExportCsv" type="button" class="secondary" disabled>Export CSV</button><button id="flowExpand" type="button" class="secondary">Expand all centres</button></div></div>
+<div class="flowTableHeading"><div><h2 id="flowReportTitle">Sports overview</h2><p id="flowScope"></p></div><div class="flowActions"><button id="flowExpand" type="button" class="secondary">Expand all centres</button></div></div>
 <div class="flowTableWrap" tabindex="0" role="region" aria-label="Sports Flow pivot table"><table id="flowTable"><thead id="flowHead"></thead><tbody id="flowBody"></tbody><tfoot id="flowFoot"></tfoot></table></div>
 <p id="flowEmpty" hidden>No leads match these filters. Try another sport, source or date range.</p>
 <details class="flowDefinitions"><summary>How to read these counts</summary><p>One current record per Lead Number. Expand a sport to see its centres. Summary measures describe the selected lead population and can overlap; they are not sequential conversion steps. Blank classifications stay in Unclassified groups.</p><p>Call outcomes count leads by their latest recorded call, not the number of calls. Not recorded does not mean a call was never made. Connected outcomes include only connected leads. Trial and registration reports include only recorded or workbook-derived statuses. The completed-trial filter applies only to registrations.</p><p>Created On groups leads by their creation date in IST. Modified On uses the phone call date for call and connected outcomes, the trial activity date for trials, and the registration activity date for registrations. If the activity date is blank, the report uses the lead’s Modified On date. Unique Leads workbook rules, including retained Trail Done, apply to API records; manual values remain unchanged. Workbook mapped centres uses the reference workbook assignment matched by Lead Number first. For duplicate reference IDs, the last worksheet occurrence wins. Other leads use the exact case-insensitive location mapping. Unmatched locations stay in Unmapped centre; recorded locations are available separately. Counts use distinct Lead Numbers, whereas Excel Count of Lead Number can include repeated IDs.</p><p id="flowCoverage"></p></details>
+</div>
 </div>
 </section><p id="crmImportStatus" role="status" aria-live="polite"></p><p class="referenceNotice">Live LeadSquared data - initial sync pending. Counts are partial until all pages finish.</p><p class="crmHint">Master CRM retains changed API records; Unique Leads keeps the latest record per Lead Number. Source fields may be blank; older history can predate their mapping.</p><div class="crmFilters"><button id="crmClear" class="secondary" type="button" hidden>Clear filters</button><span id="crmActiveColumns"></span><span id="crmScope" role="status" aria-live="polite"></span></div><div id="crmColumnFilter" class="crmColumnFilter" role="dialog" aria-modal="false" aria-labelledby="crmColumnFilterTitle" hidden></div><div class="crmTableWrap"><table id="crmTable"><thead id="crmHead"></thead><tbody id="crmBody"></tbody></table><p id="crmEmpty" hidden>No records match these filters.</p></div><div class="crmPagination"><button id="crmPrev" class="secondary" type="button">Previous</button><span id="crmPage" aria-live="polite"></span><button id="crmNext" class="secondary" type="button">Next</button></div><details class="batchDetails"><summary>API sync history and data coverage</summary><p id="crmCoverage"></p><div id="crmBatches"></div></details></section><details id="livePreview" class="livePreview"><summary>Live LeadSquared preview <span>Read-only · separate from stored Master CRM</span></summary><div class="liveControls"><button id="startLive" type="button">Start live fetching</button><button id="stopLive" type="button" class="secondary" disabled>Stop live fetching</button><span id="liveState" role="status" aria-live="polite">Stopped · start when you want to fetch</span></div><form id="filters"><div class="dateToolbar"><div class="presets" role="group" aria-label="Date presets"><button id="today" type="button" data-range="today">Today</button><button id="yesterday" type="button" data-range="yesterday">Yesterday</button><button id="week" type="button" data-range="7" class="chosen">7d</button><button type="button" data-range="30">30d</button><button type="button" data-range="month">This month</button><button type="button" data-range="lastMonth">Last month</button><button type="button" data-range="august">All since 1 Aug</button></div><div class="dateRange"><svg><use href="#calendar"/></svg><input id="start" type="date" required aria-label="Modified from"><span>to</span><input id="end" type="date" required aria-label="Through"></div></div><div class="filterMeta"><label>Data source <select id="source"><option value="sample">Saved sample</option><option value="live">Live LeadSquared</option></select></label><span>Modified date · India Standard Time</span><button id="search" type="submit">Find leads</button></div></form>
 <p id="message" role="status" aria-live="polite"></p>
