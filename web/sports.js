@@ -97,14 +97,84 @@ $('flowResetDates').onclick = () => {
 };
 
 let createdSummaryRequest;
+const createdCentresExpanded = new Set();
+
+function paintCreatedCentres(result) {
+  const table = $('flowCreatedCentresTable');
+  const toggleAll = $('flowCreatedCentresExpand');
+  const focusedSport = document.activeElement?.dataset.createdSport;
+  const groups = [];
+  const body = document.createDocumentFragment();
+
+  function countRow(name, count) {
+    const row = node('tr');
+    const heading = node('th', name);
+    heading.scope = 'row';
+    row.append(heading, node('td', count.toLocaleString('en-IN')));
+    return row;
+  }
+
+  function updateToggle() {
+    const allExpanded = groups.every(group => createdCentresExpanded.has(group.name));
+    toggleAll.textContent = allExpanded ? 'Collapse all centres' : 'Expand all centres';
+  }
+
+  for (const sport of result.rows) {
+    const subtotal = countRow('', sport.total);
+    subtotal.className = 'flowSportRow';
+    const button = node('button');
+    button.type = 'button';
+    button.className = 'flowSportButton';
+    button.dataset.createdSport = sport.name;
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    icon.setAttribute('aria-hidden', 'true');
+    arrow.setAttribute('href', '#arrow');
+    icon.append(arrow);
+    button.append(icon, node('span', sport.name));
+    subtotal.firstElementChild.append(button);
+    const centres = sport.centres.map(centre => {
+      const row = countRow(centre.name, centre.total);
+      row.className = 'flowCentreRow';
+      return row;
+    });
+
+    function setExpanded(open) {
+      if (open) createdCentresExpanded.add(sport.name);
+      else createdCentresExpanded.delete(sport.name);
+      button.setAttribute('aria-expanded', String(open));
+      for (const row of centres) row.hidden = !open;
+    }
+
+    setExpanded(createdCentresExpanded.has(sport.name));
+    button.onclick = () => {
+      setExpanded(!createdCentresExpanded.has(sport.name));
+      updateToggle();
+    };
+    groups.push({name: sport.name, button, setExpanded});
+    body.append(subtotal, ...centres);
+  }
+  toggleAll.onclick = () => {
+    const open = groups.some(group => !createdCentresExpanded.has(group.name));
+    for (const group of groups) group.setExpanded(open);
+    updateToggle();
+  };
+  updateToggle();
+  table.tBodies[0].replaceChildren(body);
+  table.tFoot.replaceChildren(countRow('Grand total', result.totals.total));
+  groups.find(group => group.name === focusedSport)?.button.focus({preventScroll: true});
+}
+
 async function loadCreatedSummary({background = false} = {}) {
   createdSummaryRequest?.abort();
   const request = new AbortController();
   createdSummaryRequest = request;
   const status = $('flowCreatedSummaryStatus');
   const wrap = $('flowCreatedSummaryWrap');
+  const centreReport = $('flowCreatedCentres');
   if (!background) {
     wrap.hidden = true;
+    centreReport.hidden = true;
     status.textContent = 'Loading lead counts…';
   }
   try {
@@ -139,9 +209,11 @@ async function loadCreatedSummary({background = false} = {}) {
     table.tHead.replaceChildren(headings);
     table.tBodies[0].replaceChildren(...result.rows.map(summaryRow));
     table.tFoot.replaceChildren(summaryRow(result.totals));
+    paintCreatedCentres(result);
     const range = start && start === end ? start : `${start || 'Earliest available'} to ${end || 'latest available'}`;
     $('flowCreatedSummaryScope').textContent = `Raw LeadSquared Sport · ${range} · Created On in IST`;
     wrap.hidden = !result.rows.length;
+    centreReport.hidden = wrap.hidden;
     status.textContent = result.rows.length ? '' : 'No leads were created in this date range.';
   } catch (error) {
     if (!request.signal.aborted) {

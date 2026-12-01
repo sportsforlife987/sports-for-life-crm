@@ -290,6 +290,16 @@ main{max-width:1920px;padding:36px 30px 28px}
   color: var(--ink);
   font-weight: 650;
 }
+.flowCreatedCentres { margin-top: 24px; }
+#flowCreatedCentresTable { width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+#flowCreatedCentresTable th, #flowCreatedCentresTable td {
+  padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: right;
+}
+#flowCreatedCentresTable th:first-child { text-align: left; overflow-wrap: anywhere; }
+#flowCreatedCentresTable thead, #flowCreatedCentresTable .flowSportRow { background: var(--surface-alt); }
+#flowCreatedCentresTable .flowCentreRow th { padding-inline-start: 36px; font-weight: 400; }
+#flowCreatedCentresTable thead { position: sticky; top: 0; z-index: 1; }
+#flowCreatedCentresTable tfoot { background: var(--selected); font-weight: 650; }
 .flowReportChoices {
   display: flex;
   flex-wrap: wrap;
