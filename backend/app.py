@@ -290,6 +290,22 @@ def asset(name: str):
     return FileResponse(ROOT / "web" / name)
 
 
+@app.post('/api/referral-spend/import')
+async def import_referral_spend(request: Request, month: str = Query(pattern=r'^\d{4}-(0[1-9]|1[0-2])$')):
+    from xml.etree.ElementTree import ParseError
+    from zipfile import BadZipFile
+
+    content = bytearray()
+    async for chunk in request.stream():
+        if len(content) + len(chunk) > 4 * 1024 * 1024:
+            raise HTTPException(413, 'Choose an XLSX export smaller than 4 MB.')
+        content.extend(chunk)
+    try:
+        return await run_in_threadpool(referral_spend.import_month, bytes(content), month)
+    except (BadZipFile, ParseError, ValueError, KeyError, OverflowError, IndexError, UnicodeError):
+        raise HTTPException(400, 'Use the Metabase Referral & Coin Spends XLSX with the selected month and its TOTAL row.') from None
+
+
 @app.get("/api/status")
 def status():
     from backend import database

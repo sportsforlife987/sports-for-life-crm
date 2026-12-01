@@ -7,6 +7,9 @@
   const status = byId('referralStatus');
   const retry = byId('referralRetry');
   const table = byId('referralTable');
+  const importForm = byId('referralImport');
+  const importToggle = byId('referralImportToggle');
+  const importStatus = byId('referralImportStatus');
   const numbers = new Intl.NumberFormat('en-IN');
   const columns = ['Total value (₹)', 'Referral discount (₹)', 'SFL coin value (₹)',
     'Coins credited', 'Coins used', 'Coins used for enrollment', 'Coins used for coupons',
@@ -68,8 +71,8 @@
     render();
   }
 
-  async function load() {
-    if (reports || loading) return;
+  async function load(importedMonth = '') {
+    if (loading || (reports && !importedMonth)) return;
     loading = true;
     retry.hidden = true;
     status.textContent = 'Loading referral and coin spends…';
@@ -85,6 +88,10 @@
       options(report, data.reports.map(({label}, index) => [index, label]));
       reports = data.reports;
       selectReport();
+      if (importedMonth) {
+        month.value = importedMonth;
+        render();
+      }
     } catch {
       reports = undefined;
       status.textContent = 'Could not load the saved referral reports.';
@@ -96,7 +103,39 @@
 
   report.onchange = selectReport;
   month.onchange = sport.onchange = render;
-  retry.onclick = load;
+  retry.onclick = () => load();
+  importToggle.onclick = () => {
+    importForm.hidden = !importForm.hidden;
+    importToggle.setAttribute('aria-expanded', String(!importForm.hidden));
+    if (!importForm.hidden) byId('referralImportMonth').focus();
+  };
+  importForm.onsubmit = async event => {
+    event.preventDefault();
+    const file = byId('referralImportFile').files[0];
+    if (!file) return;
+    const submit = byId('referralImportSave');
+    if (file.size > 4 * 1024 * 1024) {
+      importStatus.textContent = 'Choose an XLSX export smaller than 4 MB.';
+      return;
+    }
+    submit.disabled = true;
+    importStatus.textContent = 'Importing monthly report…';
+    try {
+      const params = new URLSearchParams({month: byId('referralImportMonth').value});
+      const response = await fetch('/api/referral-spend/import?' + params, {
+        method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file,
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(typeof result.detail === 'string' ? result.detail : 'Choose a valid month and XLSX report.');
+      byId('referralImportFile').value = '';
+      importStatus.textContent = `${result.month}: ${result.rows} rows imported.`;
+      await load(result.month);
+    } catch (error) {
+      importStatus.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  };
   window.ReferralSpend = {
     open() {
       if (active) return;

@@ -1,13 +1,14 @@
 """Import monthly referral and coin spend reports from the Metabase mailbox."""
 from collections import defaultdict
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import imaplib
 from io import BytesIO
 import json
 import math
 import ssl
 import sys
+from zipfile import ZipFile
 
 from backend import crm_store, fetch_metabase_enrollments as gmail, live_crm
 
@@ -51,20 +52,34 @@ def parse_report(content):
     return grouped
 
 
-def save_report(grouped, received):
-    stamp = received.isoformat(timespec='microseconds')
+def save_report(grouped, received, *, manual=False):
+    stamp = received.astimezone(timezone.utc).isoformat(timespec='microseconds')
+    table = 'referral_spend_manual' if manual else 'referral_spend_months'
     with live_crm.connect() as db:
         if getattr(db, 'dialect', 'sqlite') == 'postgres':
             db.execute('SELECT pg_advisory_xact_lock(1936092236, 6)')
-        db.execute('''CREATE TABLE IF NOT EXISTS referral_spend_months (
+        db.execute(f'''CREATE TABLE IF NOT EXISTS {table} (
             month TEXT PRIMARY KEY, received_at TEXT NOT NULL, report_rows TEXT NOT NULL)''')
         changed = 0
         for month, rows in grouped.items():
-            changed += db.execute('''INSERT INTO referral_spend_months VALUES (?, ?, ?)
+            changed += db.execute(f'''INSERT INTO {table} VALUES (?, ?, ?)
                 ON CONFLICT (month) DO UPDATE SET received_at=excluded.received_at, report_rows=excluded.report_rows
-                WHERE excluded.received_at > referral_spend_months.received_at''',
+                WHERE excluded.received_at > {table}.received_at''',
                 (month, stamp, json.dumps(rows, allow_nan=False))).rowcount
     return changed
+
+
+def import_month(content, month):
+    selected = datetime.strptime(month, '%Y-%m')
+    label = f'{MONTHS[selected.month - 1]} {selected.year:04d}'
+    with ZipFile(BytesIO(content)) as workbook:
+        if sum(entry.file_size for entry in workbook.infolist()) > 20 * 1024 * 1024:
+            raise ValueError('The expanded workbook exceeds 20 MB.')
+    rows = parse_report(content).get(label)
+    if not rows:
+        raise ValueError('The selected month is missing from the workbook.')
+    save_report({label: rows}, datetime.now(timezone.utc), manual=True)
+    return {'month': label, 'rows': len(rows)}
 
 
 def save_archive(db, archive):
@@ -88,20 +103,25 @@ def reports(*, hosted):
             stored = db.execute('SELECT reports FROM referral_spend_archive WHERE id=1').fetchone()
             if stored:
                 archive = json.loads(stored[0])
-        snapshots = []
-        if 'referral_spend_months' in tables:
-            snapshots = db.execute('SELECT month, received_at, report_rows FROM referral_spend_months').fetchall()
+        snapshots = {}
+        for table, source in (('referral_spend_months', 'Gmail'), ('referral_spend_manual', 'manual upload')):
+            if table not in tables:
+                continue
+            for month, received, rows in db.execute(f'SELECT month, received_at, report_rows FROM {table}'):
+                if month not in snapshots or received >= snapshots[month][0]:
+                    snapshots[month] = (received, rows, source)
     if not snapshots:
         return archive
     months = defaultdict(list)
     if archive:
         for row in archive[0]['rows']:
             months[row[0]].append(row)
-    for month, _, rows in snapshots:
+    for month, (_, rows, _) in snapshots.items():
         months[month] = json.loads(rows)
-    latest = datetime.fromisoformat(max(row[1] for row in snapshots)).astimezone(crm_store.IST)
-    source = f'Metabase Gmail · Latest report received {latest:%d %b %Y, %H:%M} IST'
-    if archive and months.keys() - {row[0] for row in snapshots}:
+    stamp, _, latest_source = max(snapshots.values(), key=lambda snapshot: snapshot[0])
+    latest = datetime.fromisoformat(stamp).astimezone(crm_store.IST)
+    source = f'Metabase · Latest update via {latest_source} on {latest:%d %b %Y, %H:%M} IST'
+    if archive and months.keys() - snapshots.keys():
         source += ' · Earlier months from saved reports'
     return [{
         'label': 'Latest by month',
