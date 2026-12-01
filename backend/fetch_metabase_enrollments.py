@@ -103,6 +103,7 @@ def run(*, hosted=False):
         raise ValueError("Set the Gmail user, app password, and exact Metabase sender address.")
     with import_ledger(hosted) as ledger:
         if ledger is None:
+            print('Hosted enrollment check skipped because another import holds the lock.', flush=True)
             return 0
         ledger.execute("CREATE TABLE IF NOT EXISTS period_imports (period TEXT, digest TEXT, PRIMARY KEY (period, digest))")
         ledger.execute("""CREATE TABLE IF NOT EXISTS mailbox_checks (
@@ -129,6 +130,8 @@ def run(*, hosted=False):
             else:
                 raise ValueError("No matching enrollment attachment was found.")
             if last_received and received < last_received:
+                if hosted:
+                    print(f'Hosted enrollment check skipped an older report received at {received.isoformat()}.', flush=True)
                 return 0
 
             report_day = received.astimezone(IST).date()
@@ -161,18 +164,27 @@ def run(*, hosted=False):
             if ledger.execute(
                 "SELECT 1 FROM period_imports WHERE period=? AND digest=?", (period, digest)
             ).fetchone():
+                if hosted:
+                    print(f'Hosted enrollment report received at {received.isoformat()} was already processed for {period}.', flush=True)
                 return 0
             with TemporaryDirectory(dir=None if hosted else STATE) as folder:
                 report = Path(folder) / "New Enrollment Raw Data.xlsx"
                 report.write_bytes(content)
-                enrollments.import_file(
+                result = enrollments.import_file(
                     report, filename=f"Gmail enrollment {period} {digest}.xlsx",
                     mail_period=(first.isoformat(), current),
                 )
             ledger.execute("INSERT INTO period_imports VALUES (?,?)", (period, digest))
             if weekly_due:
                 ledger.execute("INSERT INTO period_imports VALUES (?,?) ON CONFLICT DO NOTHING", (current, digest))
-            return 1
+    if hosted:
+        print(
+            f'Hosted enrollment report received at {received.isoformat()} committed for '
+            f'{first.isoformat()} through {current}. Rows: {result["rows"]}, '
+            f'added: {result["added"]}, updated: {result["updated"]}.',
+            flush=True,
+        )
+    return 1
 
 
 def run_once():
