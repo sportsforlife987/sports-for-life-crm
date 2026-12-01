@@ -250,6 +250,12 @@ main{max-width:1920px;padding:36px 30px 28px}
   gap: 14px;
 }
 .flowViewBar { flex-wrap: wrap; margin-bottom: 20px; }
+.flowDateFilter { align-items: end; margin-bottom: 24px; }
+.flowDateFilter label { flex: 0 1 10rem; }
+.flowDateFilter p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 650px) {
+  .flowDateFilter label { flex: 1 1 calc(50% - 14px); }
+}
 .flowCreatedSummary { margin-bottom: 24px; }
 .flowCreatedSummary h2 { margin-bottom: 4px; }
 .flowCreatedSummary > p { font-size: 13px; }

@@ -54,18 +54,64 @@ $('flowCloseFilters').onclick = () => filterDrawer.close();
 
 const createdSummaryQuery = new URLSearchParams({
   report: 'leads', layout: 'month', basis: 'created', source: 'leadsquared',
-  centre_basis: 'raw', start: '2026-04-01'
+  centre_basis: 'raw'
 });
+const dateFrom = $('flowDateFrom');
+const dateThrough = $('flowDateThrough');
+
+function syncDateInputs() {
+  dateFrom.value = $('flowStart').value;
+  dateThrough.value = $('flowEnd').value;
+  dateThrough.setCustomValidity('');
+}
+
+function resetDates() {
+  $('flowStart').value = '2026-04-01';
+  $('flowEnd').value = $('flowSource').value === 'workbook' ? '2026-11-17' : '';
+  syncDateInputs();
+}
+
+function applyDates() {
+  if (!$('flowCreatedSummary').hidden) loadCreatedSummary();
+  expanded.clear();
+  load();
+}
+
+for (const input of [dateFrom, dateThrough]) {
+  input.oninput = () => dateThrough.setCustomValidity('');
+}
+$('flowDateFilter').onsubmit = event => {
+  event.preventDefault();
+  if (dateFrom.value && dateThrough.value && dateFrom.value > dateThrough.value) {
+    dateThrough.setCustomValidity('Through must be on or after From.');
+    dateThrough.reportValidity();
+    return;
+  }
+  $('flowStart').value = dateFrom.value;
+  $('flowEnd').value = dateThrough.value;
+  applyDates();
+};
+$('flowResetDates').onclick = () => {
+  resetDates();
+  applyDates();
+};
+
 let createdSummaryRequest;
 async function loadCreatedSummary({background = false} = {}) {
   createdSummaryRequest?.abort();
   const request = new AbortController();
   createdSummaryRequest = request;
   const status = $('flowCreatedSummaryStatus');
-  if (!background) status.textContent = 'Loading lead counts…';
+  const wrap = $('flowCreatedSummaryWrap');
+  if (!background) {
+    wrap.hidden = true;
+    status.textContent = 'Loading lead counts…';
+  }
   try {
     const params = new URLSearchParams(createdSummaryQuery);
-    params.set('end', new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Kolkata'}).format(new Date()));
+    const {start, end} = settings();
+    params.set('start', start);
+    params.set('end', end);
     const response = await fetch('/api/crm/sports-flow?' + params, {signal: request.signal});
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || 'Live lead counts are unavailable.');
@@ -93,8 +139,10 @@ async function loadCreatedSummary({background = false} = {}) {
     table.tHead.replaceChildren(headings);
     table.tBodies[0].replaceChildren(...result.rows.map(summaryRow));
     table.tFoot.replaceChildren(summaryRow(result.totals));
-    $('flowCreatedSummaryWrap').hidden = false;
-    status.textContent = '';
+    const range = start && start === end ? start : `${start || 'Earliest available'} to ${end || 'latest available'}`;
+    $('flowCreatedSummaryScope').textContent = `Raw LeadSquared Sport · ${range} · Created On in IST`;
+    wrap.hidden = !result.rows.length;
+    status.textContent = result.rows.length ? '' : 'No leads were created in this date range.';
   } catch (error) {
     if (!request.signal.aborted) {
       status.textContent = $('flowCreatedSummaryWrap').hidden
@@ -118,7 +166,8 @@ $('flowBack').onclick = () => {
 function showDateView(basis) {
   const summary = $('flowCreatedSummary');
   const showSummary = basis === 'created';
-  if (showSummary && summary.hidden) loadCreatedSummary();
+  syncDateInputs();
+  if (showSummary) loadCreatedSummary();
   if (!showSummary) createdSummaryRequest?.abort();
   summary.hidden = !showSummary;
   $('flowBasis').value = basis || 'created';
@@ -146,8 +195,7 @@ for (const button of dateChoices) {
     $('flowReport').value = created ? 'leads' : 'calls';
     $('flowLayout').value = created ? 'status' : 'month_status';
     $('flowSource').value = created ? 'leadsquared' : 'all';
-    $('flowStart').value = '2026-04-01';
-    $('flowEnd').value = '';
+    resetDates();
     showDateView(button.dataset.basis);
     $('flowBack').focus();
     load();
@@ -187,5 +235,5 @@ window.addEventListener('crm:datachanged',()=>{refreshSavedChanges();if(active)l
 $('flowFilters').onsubmit=event=>{event.preventDefault();filterDrawer.close();expanded.clear();load()};for(const id of ['flowCentreBasis','flowLayout','flowSource','flowSport','flowCentre','flowTrialOnly'])$(id).onchange=()=>{if(id==='flowSport'||id==='flowCentreBasis'||id==='flowSource')$('flowCentre').value='';if(id==='flowSource')$('flowSport').value='';expanded.clear();load()};$('flowRefresh').onclick=()=>{
   if (!$('flowCreatedSummary').hidden) loadCreatedSummary();
   load();
-};$('flowReset').onclick=()=>{const basis=$('flowBasis').value,report=$('flowReport').value,source=$('flowSource').value;$('flowFilters').reset();$('flowReport').value=report;$('flowSource').value=source;if(source==='workbook')$('flowEnd').value='2026-11-17';showDateView(basis);expanded.clear();load()};$('flowExpand').onclick=()=>{if(!data)return;const all=data.rows.every(r=>expanded.has(r.name));expanded.clear();if(!all)for(const r of data.rows)expanded.add(r.name);paint()};controls();
+};$('flowReset').onclick=()=>{const basis=$('flowBasis').value,report=$('flowReport').value,source=$('flowSource').value;$('flowFilters').reset();$('flowReport').value=report;$('flowSource').value=source;resetDates();showDateView(basis);expanded.clear();load()};$('flowExpand').onclick=()=>{if(!data)return;const all=data.rows.every(r=>expanded.has(r.name));expanded.clear();if(!all)for(const r of data.rows)expanded.add(r.name);paint()};controls();
 })();

@@ -44,9 +44,18 @@
   <button id="flowBack" class="secondary" type="button">← Back to date views</button>
   <strong id="flowViewLabel"></strong>
 </div>
+<form id="flowDateFilter" class="flowFilters flowDateFilter" aria-label="Report dates" aria-describedby="flowDateHint">
+  <label>From<input id="flowDateFrom" type="date"></label>
+  <label>Through<input id="flowDateThrough" type="date"></label>
+  <div class="flowFilterActions">
+    <button type="submit">Apply dates</button>
+    <button id="flowResetDates" class="secondary" type="button">Reset dates</button>
+  </div>
+  <p id="flowDateHint">Use the same date in both fields to see one day. Dates are in IST.</p>
+</form>
 <section id="flowCreatedSummary" class="flowCreatedSummary" aria-labelledby="flowCreatedSummaryTitle" hidden>
   <h2 id="flowCreatedSummaryTitle">Leads Created by Month</h2>
-  <p>Raw LeadSquared Sport · Since 1 April 2026 · Created On in IST</p>
+  <p id="flowCreatedSummaryScope">Raw LeadSquared Sport · Created On in IST</p>
   <p id="flowCreatedSummaryStatus" role="status"></p>
   <div id="flowCreatedSummaryWrap" class="flowTableWrap" tabindex="0" role="region" aria-labelledby="flowCreatedSummaryTitle" hidden>
     <table id="flowCreatedSummaryTable">
@@ -80,7 +89,7 @@
 <label>Sport<select id="flowSport"><option value="">All sports</option></select></label>
 <label>Centre grouping<select id="flowCentreBasis"><option value="mapped">Workbook mapped centres</option><option value="raw">Recorded locations</option></select></label>
 <label>Centre<select id="flowCentre"><option value="">All centres</option></select></label>
-<label>From<input id="flowStart" type="date" value="2026-04-01"></label><label>Through<input id="flowEnd" type="date"></label>
+<input id="flowStart" type="hidden" value="2026-04-01"><input id="flowEnd" type="hidden" value="">
 <div class="flowFilterActions"><button type="submit">Apply filters</button><button id="flowReset" class="secondary" type="button">Since 1 Apr 2026</button></div>
 <label id="flowTrialFilter" class="flowCheckbox" hidden><input id="flowTrialOnly" type="checkbox">Completed trials only</label>
 </form>
