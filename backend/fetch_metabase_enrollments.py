@@ -86,7 +86,8 @@ def import_ledger(hosted):
         if not isinstance(target, database.PostgresTarget):
             raise ValueError('Hosted enrollment imports require PostgreSQL.')
         with database.connect(target) as ledger:
-            acquired = ledger.execute('SELECT pg_try_advisory_xact_lock(1936092236, 4)').fetchone()[0]
+            # The import installs change tracking on a separate connection using lock 4.
+            acquired = ledger.execute('SELECT pg_try_advisory_xact_lock(1936092236, 5)').fetchone()[0]
             yield ledger if acquired else None
         return
     STATE.mkdir(parents=True, exist_ok=True)
