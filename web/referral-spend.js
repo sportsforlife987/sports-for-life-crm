@@ -77,6 +77,11 @@
       const response = await fetch('/assets/referral-spend.json');
       if (!response.ok) throw Error('Report unavailable');
       const data = await response.json();
+      if (!data.reports.length) {
+        status.textContent = 'Waiting for the first Metabase email import.';
+        retry.hidden = false;
+        return;
+      }
       options(report, data.reports.map(({label}, index) => [index, label]));
       reports = data.reports;
       selectReport();

@@ -44,14 +44,14 @@ def require_ok(response):
     return data
 
 
-def attachments(mail, uid, sender):
+def attachments(mail, uid, sender, subject=SUBJECT):
     size = require_ok(mail.uid("FETCH", uid, "(RFC822.SIZE)"))[0]
     if int(size.rsplit(b" ", 1)[-1].rstrip(b")")) > MAX_MESSAGE_BYTES:
-        raise ValueError("An enrollment report email exceeds the size limit.")
+        raise ValueError("A Metabase report email exceeds the size limit.")
     parts = require_ok(mail.uid("FETCH", uid, "(BODY.PEEK[])"))
     raw = next(part[1] for part in parts if isinstance(part, tuple))
     message = BytesParser(policy=policy.default).parsebytes(raw)
-    if str(message.get("Subject", "")).casefold() != SUBJECT.casefold():
+    if str(message.get("Subject", "")).casefold() != subject.casefold():
         return []
     if parseaddr(str(message.get("From", "")))[1].casefold() != sender:
         return []
@@ -61,7 +61,7 @@ def attachments(mail, uid, sender):
         if name.lower().endswith(".xlsx") and "/" not in name and chr(92) not in name:
             files.append(part.get_payload(decode=True))
     if len(files) != 1 or not files[0]:
-        raise ValueError("Expected exactly one enrollment XLSX attachment.")
+        raise ValueError("Expected exactly one Metabase XLSX attachment.")
     return files
 
 
@@ -202,9 +202,9 @@ def run_once():
     return 0
 
 
-def run_hourly(stop):
+def run_hourly(stop, check=run_once):
     while not stop.is_set():
-        failed = run_once()
+        failed = check()
         now = datetime.now(IST)
         next_hour = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
         delay = (next_hour - now).total_seconds()

@@ -8,6 +8,12 @@
       "timezone": "Asia/Kolkata",
       "path": "/api/cron/enrollments",
       "requestMethod": "GET"
+    },
+    "gmail-referral-spend": {
+      "schedule": "15 * * * *",
+      "timezone": "Asia/Kolkata",
+      "path": "/api/cron/referral-spend",
+      "requestMethod": "GET"
     }
   }
 }

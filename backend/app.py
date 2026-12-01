@@ -18,6 +18,7 @@ from backend import data_changes
 from backend import enrollments
 from backend import hosted_auth
 from backend import fetch_metabase_enrollments
+from backend import referral_spend
 
 from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.concurrency import run_in_threadpool
@@ -34,8 +35,11 @@ HOSTED_ORIGIN = os.environ.get("CRM_HOSTED_ORIGIN", "").rstrip("/")
 HOSTED_HOST = urlsplit(HOSTED_ORIGIN).hostname
 ALLOWED_HOSTS = [HOSTED_HOST] if HOSTED and HOSTED_HOST else ["127.0.0.1", "localhost", "testserver"]
 ENROLLMENT_CRON_PATH = "/api/cron/enrollments"
+REFERRAL_CRON_PATH = "/api/cron/referral-spend"
+REPORT_CRON_PATHS = {ENROLLMENT_CRON_PATH, REFERRAL_CRON_PATH}
 PUBLIC_AUTH_ROUTES = {
     ("GET", ENROLLMENT_CRON_PATH),
+    ("GET", REFERRAL_CRON_PATH),
     ("GET", "/login"), ("GET", "/register"),
     ("GET", "/auth-assets/access.css"), ("GET", "/auth-assets/access.js"),
     ("POST", "/api/auth/login"), ("POST", "/api/auth/register"),
@@ -102,7 +106,7 @@ class DeploymentHostMiddleware:
         self.cron = TrustedHostMiddleware(app, allowed_hosts=cron_hosts, www_redirect=False)
 
     async def __call__(self, scope, receive, send):
-        if scope.get("method") == "GET" and scope.get("path") == ENROLLMENT_CRON_PATH:
+        if scope.get("method") == "GET" and scope.get("path") in REPORT_CRON_PATHS:
             await self.cron(scope, receive, send)
         else:
             await self.dashboard(scope, receive, send)
@@ -111,14 +115,18 @@ class DeploymentHostMiddleware:
 app.add_middleware(DeploymentHostMiddleware)
 
 
-@app.get(ENROLLMENT_CRON_PATH)
-def fetch_hosted_enrollments(request: Request):
+def authorize_report_cron(request: Request):
     if not HOSTED:
         raise HTTPException(404)
     secret = os.environ.get('CRON_SECRET')
     authorization = request.headers.get('authorization', '')
     if not secret or not compare_digest(authorization.encode(), f'Bearer {secret}'.encode()):
         raise HTTPException(401, 'Invalid cron authorization.')
+
+
+@app.get(ENROLLMENT_CRON_PATH)
+def fetch_hosted_enrollments(request: Request):
+    authorize_report_cron(request)
     if not fetch_metabase_enrollments.configured():
         raise HTTPException(503, 'Gmail enrollment settings are incomplete.')
     try:
@@ -127,6 +135,19 @@ def fetch_hosted_enrollments(request: Request):
         print(f'Hosted enrollment fetch failed ({type(error).__name__}).', flush=True)
         raise HTTPException(502, 'Enrollment email check failed.') from None
     return {'imported_exports': imported}
+
+
+@app.get(REFERRAL_CRON_PATH)
+def fetch_hosted_referral_spend(request: Request):
+    authorize_report_cron(request)
+    if not fetch_metabase_enrollments.configured():
+        raise HTTPException(503, 'Gmail referral spend settings are incomplete.')
+    try:
+        updated = referral_spend.run()
+    except Exception as error:
+        print(f'Hosted referral spend fetch failed ({type(error).__name__}).', flush=True)
+        raise HTTPException(502, 'Referral spend email check failed.') from None
+    return {'updated_months': updated}
 
 
 @app.get("/login")
@@ -264,6 +285,8 @@ def asset(name: str):
     if name not in {"app.js", "unique.js", "theme.js", "crm.js", "sports.js", "updates.js", "enrollments.js",
                     "referral-spend.js", "referral-spend.json", "style.css"}:
         raise HTTPException(404)
+    if name == "referral-spend.json":
+        return JSONResponse({'reports': referral_spend.reports(hosted=HOSTED)})
     return FileResponse(ROOT / "web" / name)
 
 
@@ -533,6 +556,8 @@ def main():
     if fetch_metabase_enrollments.configured():
         Thread(target=fetch_metabase_enrollments.run_hourly, args=(stop_mail,),
                name="metabase-enrollment-mail", daemon=True).start()
+        Thread(target=fetch_metabase_enrollments.run_hourly, args=(stop_mail, referral_spend.run_once),
+               name="metabase-referral-spend-mail", daemon=True).start()
     print("Open http://127.0.0.1:8000 in your browser. Press Ctrl+C to stop.")
     try:
         uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False)

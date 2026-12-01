@@ -26,6 +26,8 @@ Vercel Schedules checks Gmail every hour in India Standard Time. On Hobby, allow
 
 The importer uses the existing hosted `DATABASE_URL`, and its database role needs permission to create the import ledger in `crm_live`. The first successful run applies up to seven days of enrollment dates from the newest matching cumulative report. Later runs resume from the latest processed email. Use the schedule's **Run** control for the first check, then verify the expected date and row count in the signed-in Enrollments page. The endpoint reports the number of exports processed, and failures appear in Vercel Runtime Logs.
 
+The `gmail-referral-spend` schedule checks the same mailbox and sender at 15 minutes past each hour IST for `referrals and coins spent dashboard`. It validates the XLSX attachment and stores its monthly snapshots in `crm_live.referral_spend_months`. Newer emails replace the months they contain. The signed-in Referral & Coins page reads the snapshots from PostgreSQL. This schedule uses the same Gmail variables and `CRON_SECRET` as the enrollment schedule.
+
 For the live LeadSquared preview, add `LEADSQUARED_ACCESS_KEY` and `LEADSQUARED_SECRET_KEY` as Production secrets in Vercel and redeploy. Live preview is enabled by default after sign-in when both keys are configured. Open **Live LeadSquared preview**, choose a date range, and select **Find leads** to fetch results. The preview does not populate the saved CRM tables.
 
 ## Verify the deployment
