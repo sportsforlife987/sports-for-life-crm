@@ -67,6 +67,13 @@ def save_report(grouped, received):
     return changed
 
 
+def save_archive(db, archive):
+    db.execute('''CREATE TABLE IF NOT EXISTS referral_spend_archive (
+        id INTEGER PRIMARY KEY CHECK (id = 1), reports TEXT NOT NULL)''')
+    return db.execute('''INSERT INTO referral_spend_archive (id, reports) VALUES (1, ?)
+        ON CONFLICT (id) DO NOTHING''', (json.dumps(archive, allow_nan=False),)).rowcount
+
+
 def reports(*, hosted):
     try:
         archive = [] if hosted else json.loads(ARCHIVE.read_text(encoding='utf-8'))['reports']
@@ -74,10 +81,16 @@ def reports(*, hosted):
         archive = []
     with live_crm.connect() as db:
         if getattr(db, 'dialect', 'sqlite') == 'postgres':
-            exists = 'referral_spend_months' in db.table_names()
+            tables = db.table_names()
         else:
-            exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='referral_spend_months'").fetchone()
-        snapshots = db.execute('SELECT month, received_at, report_rows FROM referral_spend_months').fetchall() if exists else []
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if hosted and 'referral_spend_archive' in tables:
+            stored = db.execute('SELECT reports FROM referral_spend_archive WHERE id=1').fetchone()
+            if stored:
+                archive = json.loads(stored[0])
+        snapshots = []
+        if 'referral_spend_months' in tables:
+            snapshots = db.execute('SELECT month, received_at, report_rows FROM referral_spend_months').fetchall()
     if not snapshots:
         return archive
     months = defaultdict(list)
@@ -87,9 +100,12 @@ def reports(*, hosted):
     for month, _, rows in snapshots:
         months[month] = json.loads(rows)
     latest = datetime.fromisoformat(max(row[1] for row in snapshots)).astimezone(crm_store.IST)
+    source = f'Metabase Gmail · Latest report received {latest:%d %b %Y, %H:%M} IST'
+    if archive and months.keys() - {row[0] for row in snapshots}:
+        source += ' · Earlier months from saved reports'
     return [{
         'label': 'Latest by month',
-        'source': f'Metabase Gmail · Latest report received {latest:%d %b %Y, %H:%M} IST',
+        'source': source,
         'rows': [row for month in sorted(months, key=month_key) for row in months[month]],
     }, *archive[1:]]
 
