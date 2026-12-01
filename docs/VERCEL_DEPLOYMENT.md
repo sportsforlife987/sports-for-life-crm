@@ -18,7 +18,13 @@ The app uses Vercel's `VERCEL=1` system environment variable. Keep Vercel's syst
 
 Provision hosted PostgreSQL and restore the existing local `sfl_crm` data into it before connecting the app. Use a provider-approved private transfer for the three application schemas. Store the PostgreSQL connection string in Vercel and keep database exports and local configuration out of Git.
 
-Run scheduled Gmail imports, CRM file imports, and activity enrichment from the local runner or a dedicated worker. The hosted dashboard refreshes saved LeadSquared leads automatically when a signed-in dashboard opens or becomes visible. It processes one page per request, resumes from a cursor stored in PostgreSQL, and checks for new changes about once per minute while a dashboard is visible. Dashboard pages read the committed database changes through the saved-data revision check.
+Run CRM file imports and activity enrichment from the local runner or a dedicated worker. The hosted dashboard refreshes saved LeadSquared leads automatically when a signed-in dashboard opens or becomes visible. It processes one page per request, resumes from a cursor stored in PostgreSQL, and checks for new changes about once per minute while a dashboard is visible. Dashboard pages read the committed database changes through the saved-data revision check.
+
+## Hourly Gmail enrollments
+
+Vercel Schedules checks Gmail every hour in India Standard Time. On Hobby, allow up to 15 minutes after the scheduled time. Add `METABASE_GMAIL_USER`, `METABASE_GMAIL_APP_PASSWORD`, `METABASE_ENROLLMENT_SENDER`, and a randomly generated `CRON_SECRET` to the project's Production environment before deploying. Use the same Gmail account and exact sender as the local importer. Vercel sends `CRON_SECRET` as a bearer token to `/api/cron/enrollments`.
+
+The importer uses the existing hosted `DATABASE_URL`, and its database role needs permission to create the import ledger in `crm_live`. The first successful run applies up to seven days of enrollment dates from the newest matching cumulative report. Later runs resume from the latest processed email. Use the schedule's **Run** control for the first check, then verify the expected date and row count in the signed-in Enrollments page. The endpoint reports the number of exports processed, and failures appear in Vercel Runtime Logs.
 
 For the live LeadSquared preview, add `LEADSQUARED_ACCESS_KEY` and `LEADSQUARED_SECRET_KEY` as Production secrets in Vercel and redeploy. Live preview is enabled by default after sign-in when both keys are configured. Open **Live LeadSquared preview**, choose a date range, and select **Find leads** to fetch results. The preview does not populate the saved CRM tables.
 

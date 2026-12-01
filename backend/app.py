@@ -1,6 +1,7 @@
 """LeadSquared CRM dashboard and API."""
 import json
 import os
+from hmac import compare_digest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import urllib.request
@@ -16,6 +17,7 @@ from backend import leadsquared_client
 from backend import data_changes
 from backend import enrollments
 from backend import hosted_auth
+from backend import fetch_metabase_enrollments
 
 from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.concurrency import run_in_threadpool
@@ -32,6 +34,7 @@ HOSTED_ORIGIN = os.environ.get("CRM_HOSTED_ORIGIN", "").rstrip("/")
 HOSTED_HOST = urlsplit(HOSTED_ORIGIN).hostname
 ALLOWED_HOSTS = [HOSTED_HOST] if HOSTED and HOSTED_HOST else ["127.0.0.1", "localhost", "testserver"]
 PUBLIC_AUTH_ROUTES = {
+    ("GET", "/api/cron/enrollments"),
     ("GET", "/login"), ("GET", "/register"),
     ("GET", "/auth-assets/access.css"), ("GET", "/auth-assets/access.js"),
     ("POST", "/api/auth/login"), ("POST", "/api/auth/register"),
@@ -91,6 +94,24 @@ async def protect_dashboard(request: Request, call_next):
 
 
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
+
+
+@app.get("/api/cron/enrollments")
+def fetch_hosted_enrollments(request: Request):
+    if not HOSTED:
+        raise HTTPException(404)
+    secret = os.environ.get('CRON_SECRET')
+    authorization = request.headers.get('authorization', '')
+    if not secret or not compare_digest(authorization.encode(), f'Bearer {secret}'.encode()):
+        raise HTTPException(401, 'Invalid cron authorization.')
+    if not fetch_metabase_enrollments.configured():
+        raise HTTPException(503, 'Gmail enrollment settings are incomplete.')
+    try:
+        imported = fetch_metabase_enrollments.run(hosted=True)
+    except Exception as error:
+        print(f'Hosted enrollment fetch failed ({type(error).__name__}).', flush=True)
+        raise HTTPException(502, 'Enrollment email check failed.') from None
+    return {'imported_exports': imported}
 
 
 @app.get("/login")
@@ -490,7 +511,6 @@ def leads(request: Request, start: str, end: str, source: str = "sample", page: 
 def main():
     from threading import Event, Thread
 
-    from backend import fetch_metabase_enrollments
     import uvicorn
 
     data_changes.install()

@@ -1,5 +1,5 @@
 """Fetch and import the hourly Metabase enrollment report from Gmail."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta, timezone
 from email import policy
 from email.parser import BytesParser
@@ -79,19 +79,34 @@ def newest_first(mail, uids):
     return sorted(arrivals, reverse=True)
 
 
-def run():
+@contextmanager
+def import_ledger(hosted):
+    if hosted:
+        target = database.target(enrollments.live_crm.DB)
+        if not isinstance(target, database.PostgresTarget):
+            raise ValueError('Hosted enrollment imports require PostgreSQL.')
+        with database.connect(target) as ledger:
+            acquired = ledger.execute('SELECT pg_try_advisory_xact_lock(1936092236, 4)').fetchone()[0]
+            yield ledger if acquired else None
+        return
+    STATE.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(STATE / 'enrollments.sqlite3', timeout=1)) as ledger, ledger:
+        ledger.execute('BEGIN IMMEDIATE')
+        yield ledger
+
+
+def run(*, hosted=False):
     now = datetime.now(IST)
     today = now.date()
     account, password, sender = mailbox_settings()
     if not account or not password or not re.fullmatch(SENDER_PATTERN, sender):
         raise ValueError("Set the Gmail user, app password, and exact Metabase sender address.")
-    STATE.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(STATE / "enrollments.sqlite3", timeout=1)) as ledger, ledger:
+    with import_ledger(hosted) as ledger:
+        if ledger is None:
+            return 0
         ledger.execute("CREATE TABLE IF NOT EXISTS period_imports (period TEXT, digest TEXT, PRIMARY KEY (period, digest))")
         ledger.execute("""CREATE TABLE IF NOT EXISTS mailbox_checks (
             mailbox TEXT PRIMARY KEY, received_at TEXT NOT NULL, checked_at TEXT NOT NULL)""")
-        # Keep one worker active, including across overlapping scheduler runs.
-        ledger.execute("BEGIN IMMEDIATE")
         mailbox = f"{account.casefold()}|{sender}"
         previous = ledger.execute("SELECT received_at FROM mailbox_checks WHERE mailbox=?", (mailbox,)).fetchone()
         last_received = datetime.fromisoformat(previous[0]) if previous else None
@@ -133,6 +148,8 @@ def run():
                 ).fetchone()[0]
                 if prior_period:
                     first = min(first, date.fromisoformat(prior_period))
+                elif hosted:
+                    first = since
             if weekly_due:
                 first = min(first, today.replace(day=1))
             period = weekly_key if weekly_due else current
@@ -145,7 +162,7 @@ def run():
                 "SELECT 1 FROM period_imports WHERE period=? AND digest=?", (period, digest)
             ).fetchone():
                 return 0
-            with TemporaryDirectory(dir=STATE) as folder:
+            with TemporaryDirectory(dir=None if hosted else STATE) as folder:
                 report = Path(folder) / "New Enrollment Raw Data.xlsx"
                 report.write_bytes(content)
                 enrollments.import_file(
@@ -154,7 +171,7 @@ def run():
                 )
             ledger.execute("INSERT INTO period_imports VALUES (?,?)", (period, digest))
             if weekly_due:
-                ledger.execute("INSERT OR IGNORE INTO period_imports VALUES (?,?)", (current, digest))
+                ledger.execute("INSERT INTO period_imports VALUES (?,?) ON CONFLICT DO NOTHING", (current, digest))
             return 1
 
 

@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "fastapi",
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "schedules": {
+    "gmail-enrollments": {
+      "schedule": "0 * * * *",
+      "timezone": "Asia/Kolkata",
+      "path": "/api/cron/enrollments",
+      "requestMethod": "GET"
+    }
+  }
 }
