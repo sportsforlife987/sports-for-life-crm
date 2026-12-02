@@ -217,7 +217,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     preferred = STATUS_ORDER.get(report, ['Leads'])
     ordered_statuses = [s for s in preferred if s in statuses] + sorted(statuses - set(preferred))
     if layout == 'status':
-        if report in ('calls', 'interest', 'trials'):
+        if report in ('calls', 'interest', 'trials') or (report == 'registrations' and trial_done_only):
             ordered_statuses = preferred + sorted(statuses - set(preferred))
         labels = {
             'calls': {'Not recorded': 'No call outcome recorded'},

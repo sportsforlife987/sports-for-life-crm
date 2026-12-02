@@ -38,7 +38,8 @@ const savedSettings = report.settings;
 reportView.value = savedSettings.report === 'leads' && savedSettings.source === 'leadsquared' && savedSettings.centre_basis === 'raw'
   ? (Object.keys(summaryLayout).find(view => summaryLayout[view] === savedSettings.layout) || '')
   : '';
-if (savedSettings.layout === 'status' && savedSettings.source === 'api' && savedSettings.centre_basis === 'raw') {
+if (savedSettings.layout === 'status' && savedSettings.source === 'api' && savedSettings.centre_basis === 'raw' &&
+    (savedSettings.report !== 'registrations' || savedSettings.trial_done_only)) {
   reportView.value = Object.keys(outcomeReports).find(view => outcomeReports[view] === savedSettings.report) || reportView.value;
 }
 const ids={centre_basis:'flowCentreBasis',report:'flowReport',layout:'flowLayout',basis:'flowBasis',source:'flowSource',sport:'flowSport',centre:'flowCentre',start:'flowStart',end:'flowEnd'};for(const [key,id]of Object.entries(ids)){const input=$(id),value=report.settings[key]??(key==='centre_basis'?'raw':'');if(input.tagName==='SELECT'&&![...input.options].some(o=>o.value===value))input.add(new Option(value,value));input.value=value} showDateView(report.settings.basis);$('flowTrialOnly').checked=report.settings.trial_done_only;expanded.clear();for(const name of report.expanded)expanded.add(name);$('flowSaveName').value=report.name;$('flowSaveUpdate').hidden=false;$('flowSavedMessage').textContent=`Opened “${report.name}”. Showing current synced values.`;panel('flowSaveForm',false);load()}
@@ -57,13 +58,14 @@ refreshSaved().catch(e=>{$('flowSavedMessage').textContent=e.message});
 const dateChoices = [$('flowViewCreated'), $('flowViewModified')];
 const reportView = $('flowReportView');
 const summaryLayout = {'by-month': 'month', 'by-centre': 'status'};
-const outcomeReports = {'phone-outcomes': 'calls', 'connected-outcomes': 'interest', 'trial-outcomes': 'trials'};
+const outcomeReports = {'phone-outcomes': 'calls', 'connected-outcomes': 'interest', 'trial-outcomes': 'trials', 'registration-after-trial': 'registrations'};
 reportView.onchange = () => {
   const outcomeReport = outcomeReports[reportView.value];
   $('flowReport').value = outcomeReport || 'leads';
   $('flowLayout').value = outcomeReport ? 'status' : summaryLayout[reportView.value];
   $('flowSource').value = outcomeReport ? 'api' : 'leadsquared';
   $('flowCentreBasis').value = 'raw';
+  $('flowTrialOnly').checked = reportView.value === 'registration-after-trial';
   selectedId = null;
   $('flowSaveUpdate').hidden = true;
   expanded.clear();
@@ -318,7 +320,7 @@ function controls(){
   }
   $('flowCentreBasis').disabled = workbook || summary;
   if (workbook) $('flowCentreBasis').value = 'mapped';
-  const overview=$('flowReport').value==='overview';$('flowLayout').querySelector('[value="month_status"]').disabled=overview;if(overview&&$('flowLayout').value==='month_status')$('flowLayout').value='month';$('flowTrialFilter').hidden=$('flowReport').value!=='registrations'}
+  const overview=$('flowReport').value==='overview';$('flowLayout').querySelector('[value="month_status"]').disabled=overview;if(overview&&$('flowLayout').value==='month_status')$('flowLayout').value='month';$('flowTrialFilter').hidden=$('flowReport').value!=='registrations'||reportView.value==='registration-after-trial'}
 function paint(){if(!data)return;const totalColumn=!(['overview','leads'].includes(data.filters.report)&&data.filters.layout==='status');const grouped=data.columns.some(c=>c.group);const head=node('tr'),label=node('th','Sport / centre');label.scope='col';head.append(label);const sub=node('tr');if(grouped){label.rowSpan=2;for(const group of [...new Set(data.columns.map(c=>c.group))]){const th=node('th',month(group));th.colSpan=data.columns.filter(c=>c.group===group).length;th.scope='colgroup';head.append(th)}for(const col of data.columns){const th=node('th',col.label);th.scope='col';sub.append(th)}}else{for(const col of data.columns){const th=node('th',data.filters.layout==='month'?month(col.label):col.label);th.scope='col';head.append(th)}}if(totalColumn){const th=node('th','Grand total');th.scope='col';if(grouped)th.rowSpan=2;head.append(th)}const basisRow = node('tr');
 const basisLabel = node('th', data.date_label + (data.filters.layout === 'status' ? '' : ' Month'));
 basisLabel.className = 'flowDateBand';
@@ -366,6 +368,7 @@ async function load({background = false} = {}) {
   const params = background && data ? {...data.filters} : settings();
   if (layout) Object.assign(params, {report: 'leads', layout, source: 'leadsquared', centre_basis: 'raw'});
   if (outcomeReports[view]) Object.assign(params, {report: outcomeReports[view], layout: 'status'});
+  if (view === 'registration-after-trial') params.trial_done_only = true;
   loading = true;
   clearTimeout(timer);
   const run = ++generation;
@@ -384,12 +387,17 @@ async function load({background = false} = {}) {
       if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
       return;
     }
-    for(const [id,key]of [['flowLeads','leads'],['flowConnected','connected'],['flowTrials','trials_done'],['flowRegistered','registrations_done']])$(id).textContent=(data.summary[key]||0).toLocaleString();$('flowReportTitle').textContent=names[params.report];const workbook=params.source==='workbook';const description=workbook?'Master CRM workbook rows':(params.source==='api'||params.source==='leadsquared')?'API leads':params.source==='manual'?'manual records':'API and manual records';$('flowScope').textContent=`${data.report_count.toLocaleString()} ${workbook?"":"unique "}${description} · ${params.start||'Earliest available'} to ${params.end||'latest available'} · ${data.date_label} in IST · ${params.centre_basis==='mapped'?'Workbook mapped centres':'Recorded locations'}`;
-const notes={leads:'One count per distinct Lead Number, grouped by sport and centre. Excel row counts may include repeated Lead Numbers.',overview:'Measures can overlap. Expand a sport to inspect its centres.',calls:'Counts are leads by latest call outcome, not the number of calls.',interest:'Only leads whose recorded Lead Outcome is Connected are included.',trials:'Only leads with a recorded or workbook-derived trial status are included.',registrations:params.trial_done_only?'Only completed-trial leads with a recorded registration status are included.':'Only leads with a recorded registration status are included.'};$('flowStatus').textContent=(workbook?'Counts the workbook’s saved Unique Leads rows by sport and mapped centre.':params.source==='leadsquared'?'Counts distinct Prospect IDs by the raw LeadSquared Sport field.':notes[params.report])+(params.centre_basis==='mapped'?` ${data.unmapped_centres.toLocaleString()} leads have no matching centre mapping.`:'')+(data.undated?` ${data.undated.toLocaleString()} selected leads have no ${data.date_label} date.`:'');$('flowEmpty').hidden=data.report_count>0;$('flowTable').hidden=data.report_count===0;if (params.report === 'calls' || params.report === 'interest' || params.report === 'trials') {
-  const activity = params.report === 'trials' ? 'trial' : 'phone';
-  const activitySync = data.mapping_watermarks[activity + '_completed_at'];
-  const lastActivitySync = activitySync ? new Date(activitySync).toLocaleString('en-IN', {timeZone:'Asia/Kolkata'}) + ' IST' : 'unavailable';
-  const freshness = 'Last ' + activity + ' activity import: ' + lastActivitySync + '. Lead sync runs separately.';
+    for(const [id,key]of [['flowLeads','leads'],['flowConnected','connected'],['flowTrials','trials_done'],['flowRegistered','registrations_done']])$(id).textContent=(data.summary[key]||0).toLocaleString();$('flowReportTitle').textContent=view==='registration-after-trial'?'Registration after trial':names[params.report];const workbook=params.source==='workbook';const description=workbook?'Master CRM workbook rows':(params.source==='api'||params.source==='leadsquared')?'API leads':params.source==='manual'?'manual records':'API and manual records';$('flowScope').textContent=`${data.report_count.toLocaleString()} ${workbook?"":"unique "}${description} · ${params.start||'Earliest available'} to ${params.end||'latest available'} · ${data.date_label} in IST · ${params.centre_basis==='mapped'?'Workbook mapped centres':'Recorded locations'}`;
+const notes={leads:'One count per distinct Lead Number, grouped by sport and centre. Excel row counts may include repeated Lead Numbers.',overview:'Measures can overlap. Expand a sport to inspect its centres.',calls:'Counts are leads by latest call outcome, not the number of calls.',interest:'Only leads whose recorded Lead Outcome is Connected are included.',trials:'Only leads with a recorded or workbook-derived trial status are included.',registrations:params.trial_done_only?'Only completed-trial leads with a recorded registration status are included.':'Only leads with a recorded registration status are included.'};$('flowStatus').textContent=(workbook?'Counts the workbook’s saved Unique Leads rows by sport and mapped centre.':params.source==='leadsquared'?'Counts distinct Prospect IDs by the raw LeadSquared Sport field.':notes[params.report])+(params.centre_basis==='mapped'?` ${data.unmapped_centres.toLocaleString()} leads have no matching centre mapping.`:'')+(data.undated?` ${data.undated.toLocaleString()} selected leads have no ${data.date_label} date.`:'');$('flowEmpty').hidden=data.report_count>0;$('flowTable').hidden=data.report_count===0;if (['calls', 'interest', 'trials', 'registrations'].includes(params.report)) {
+  const activities = params.report === 'registrations'
+    ? (params.trial_done_only ? ['trial', 'registration'] : ['registration'])
+    : [params.report === 'trials' ? 'trial' : 'phone'];
+  const imports = activities.map(activity => {
+    const stamp = data.mapping_watermarks[activity + '_completed_at'];
+    const lastImport = stamp ? new Date(stamp).toLocaleString('en-IN', {timeZone:'Asia/Kolkata'}) + ' IST' : 'unavailable';
+    return 'Last ' + activity + ' activity import: ' + lastImport + '.';
+  });
+  const freshness = imports.join(' ') + ' Lead sync runs separately.';
   $('flowStatus').textContent += ' ' + freshness;
   $('flowCoverage').textContent = freshness;
   paint();
