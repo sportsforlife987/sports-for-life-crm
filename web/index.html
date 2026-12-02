@@ -53,14 +53,9 @@
 </div>
 <form id="flowDateFilter" class="flowFilters flowDateFilter" aria-label="Report dates" aria-describedby="flowDateHint">
   <label>Report<select id="flowReportView">
-    <option value="by-month">Leads by month</option>
+    <option value="" hidden disabled>Saved report</option>
+    <option value="by-month" selected>Leads by month</option>
     <option value="by-centre">Leads by sport and centre</option>
-    <option value="leads">Leads detail</option>
-    <option value="calls">Phone call outcomes</option>
-    <option value="interest">Connected outcomes</option>
-    <option value="trials">Trial data</option>
-    <option value="registrations">Registration status</option>
-    <option value="overview">Sports overview</option>
   </select></label>
   <label>Date range<select id="flowDatePreset">
     <option value="custom">Custom dates</option>
@@ -85,6 +80,9 @@
   </div>
   <p id="flowDateHint">Presets apply immediately. Use Apply dates for a custom range. Dates are inclusive and in IST.</p>
 </form>
+<section id="flowSavedPanel" class="flowSavedPanel" hidden aria-labelledby="flowSavedTitle"><h2 id="flowSavedTitle">Saved reports</h2><div id="flowSavedList"></div></section>
+<form id="flowSaveForm" class="flowSaveForm" hidden><label for="flowSaveName">Report name</label><input id="flowSaveName" maxlength="100" required placeholder="e.g. Football leads by month"><button type="submit" id="flowSaveNew">Save as new</button><button id="flowSaveUpdate" class="secondary" type="button" hidden>Update saved report</button><button id="flowSaveCancel" class="secondary" type="button">Cancel</button></form>
+<p id="flowSavedMessage" role="status" aria-live="polite"></p>
 <div class="flowActions flowReportExports"><button id="flowExportExcel" type="button" class="secondary" disabled>Export Excel</button><button id="flowExportCsv" type="button" class="secondary" disabled>Export CSV</button></div>
 <section id="flowCreatedSummary" class="flowCreatedSummary" aria-labelledby="flowCreatedSummaryTitle" hidden>
   <h2 id="flowCreatedSummaryTitle">Leads Created by Month</h2>
@@ -110,9 +108,6 @@
     </div>
   </div>
 </section>
-<section id="flowSavedPanel" class="flowSavedPanel" hidden aria-labelledby="flowSavedTitle"><h2 id="flowSavedTitle">Saved reports</h2><p>Saves all applied filters, column layout and expanded sports on this computer. Values refresh from the latest synced API data when opened and every minute while connected. Saved dates stay fixed; leave dates blank to include future leads.</p><div id="flowSavedList"></div></section>
-<form id="flowSaveForm" class="flowSaveForm" hidden><label for="flowSaveName">Report name</label><input id="flowSaveName" maxlength="100" required placeholder="e.g. Football registrations by month"><button type="submit" id="flowSaveNew">Save as new</button><button id="flowSaveUpdate" class="secondary" type="button" hidden>Update saved report</button><button id="flowSaveCancel" class="secondary" type="button">Cancel</button></form>
-<p id="flowSavedMessage" role="status" aria-live="polite"></p>
 <dialog id="flowFilterDrawer" aria-labelledby="flowFiltersTitle">
 <div class="flowDrawerHeading">
   <h2 id="flowFiltersTitle">Sports Flow filters</h2>

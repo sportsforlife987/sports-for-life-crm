@@ -9,7 +9,15 @@ function settings(){return {centre_basis:$('flowCentreBasis').value,report:$('fl
 let saved=[],selectedId=null,savedRequestVersion=0;
 async function savedRequest(url,options){const response=await fetch(url,options);const result=await response.json();if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'Could not save reports. Try again.');return result}
 function panel(id,open){$(id).hidden=!open;$(id==='flowSavedPanel'?'flowSavedToggle':'flowSaveToggle').setAttribute('aria-expanded',String(open))}
-function renderSaved(){const list=$('flowSavedList');list.replaceChildren();$('flowSavedToggle').textContent=`Saved reports (${saved.length})`;if(!saved.length){list.append(node('p','No saved reports yet. Set up your filters, then choose Save report.'));return}for(const report of saved){const row=node('div');row.className='flowSavedRow';const info=node('div');const open=node('button',report.name);open.type='button';open.className='flowSavedOpen secondary';open.onclick=()=>openSaved(report);const s=report.settings;info.append(open,node('p',`${names[s.report]} · ${s.basis==='created'?'Created On':'Modified On'} · ${s.sport||'All sports'} · ${s.centre||'All centres'} · ${s.start||'Earliest'} to ${s.end||'Latest'}`));const remove=node('button','Delete');remove.type='button';remove.className='secondary';remove.setAttribute('aria-label',`Delete saved report ${report.name}`);remove.onclick=async()=>{if(!confirm(`Delete saved report “${report.name}”?`))return;remove.disabled=true;try{await savedRequest('/api/crm/sports-reports/'+report.id,{method:'DELETE'});if(selectedId===report.id){selectedId=null;$('flowSaveUpdate').hidden=true}await refreshSaved();$('flowSavedMessage').textContent='Saved report deleted.'}catch(e){$('flowSavedMessage').textContent=e.message;remove.disabled=false}};const actions=node('div');actions.className='flowSavedActions';const edit=node('button','Edit');edit.type='button';edit.className='secondary';edit.dataset.reportEdit=report.id;edit.setAttribute('aria-label',`Edit name of saved report ${report.name}`);edit.onclick=()=>editSavedName(report,info,actions,open);actions.append(edit,remove);row.append(info,actions);list.append(row)}}
+function renderSaved(){
+const basis=$('flowBasis').value, label=basis==='created'?'Created On':'Modified On';
+const matching=saved.filter(report=>report.settings.basis===basis);
+const list=$('flowSavedList');
+list.replaceChildren();
+$('flowSavedTitle').textContent=`Saved reports · ${label}`;
+$('flowSavedToggle').textContent=`Saved reports (${matching.length})`;
+if(!matching.length){list.append(node('p',`No saved reports for ${label}.`));return}
+for(const report of matching){const row=node('div');row.className='flowSavedRow';const info=node('div');const open=node('button',report.name);open.type='button';open.className='flowSavedOpen secondary';open.onclick=()=>openSaved(report);const s=report.settings;info.append(open,node('p',`${names[s.report]} · ${s.basis==='created'?'Created On':'Modified On'} · ${s.sport||'All sports'} · ${s.centre||'All centres'} · ${s.start||'Earliest'} to ${s.end||'Latest'}`));const remove=node('button','Delete');remove.type='button';remove.className='secondary';remove.setAttribute('aria-label',`Delete saved report ${report.name}`);remove.onclick=async()=>{if(!confirm(`Delete saved report “${report.name}”?`))return;remove.disabled=true;try{await savedRequest('/api/crm/sports-reports/'+report.id,{method:'DELETE'});if(selectedId===report.id){selectedId=null;$('flowSaveUpdate').hidden=true}await refreshSaved();$('flowSavedMessage').textContent='Saved report deleted.'}catch(e){$('flowSavedMessage').textContent=e.message;remove.disabled=false}};const actions=node('div');actions.className='flowSavedActions';const edit=node('button','Edit');edit.type='button';edit.className='secondary';edit.dataset.reportEdit=report.id;edit.setAttribute('aria-label',`Edit name of saved report ${report.name}`);edit.onclick=()=>editSavedName(report,info,actions,open);actions.append(edit,remove);row.append(info,actions);list.append(row)}}
 function focusSavedEdit(id){[...document.querySelectorAll('[data-report-edit]')].find(b=>b.dataset.reportEdit===id)?.focus()}
 function editSavedName(report,info,actions,open){
 if(info.querySelector('form'))return;
@@ -27,9 +35,9 @@ buttons.append(save,cancel);form.append(label,input,buttons,error);open.hidden=t
 async function refreshSaved(){const run=++savedRequestVersion;const result=await savedRequest('/api/crm/sports-reports');if(run!==savedRequestVersion)return;saved=result.reports;renderSaved()}
 function openSaved(report){selectedId=report.id;
 const savedSettings = report.settings;
-reportView.value = savedSettings.source === 'leadsquared' && savedSettings.centre_basis === 'raw'
-  ? (Object.keys(summaryLayout).find(view => summaryLayout[view] === savedSettings.layout) || savedSettings.report)
-  : savedSettings.report;
+reportView.value = savedSettings.report === 'leads' && savedSettings.source === 'leadsquared' && savedSettings.centre_basis === 'raw'
+  ? (Object.keys(summaryLayout).find(view => summaryLayout[view] === savedSettings.layout) || '')
+  : '';
 const ids={centre_basis:'flowCentreBasis',report:'flowReport',layout:'flowLayout',basis:'flowBasis',source:'flowSource',sport:'flowSport',centre:'flowCentre',start:'flowStart',end:'flowEnd'};for(const [key,id]of Object.entries(ids)){const input=$(id),value=report.settings[key]??(key==='centre_basis'?'raw':'');if(input.tagName==='SELECT'&&![...input.options].some(o=>o.value===value))input.add(new Option(value,value));input.value=value} showDateView(report.settings.basis);$('flowTrialOnly').checked=report.settings.trial_done_only;expanded.clear();for(const name of report.expanded)expanded.add(name);$('flowSaveName').value=report.name;$('flowSaveUpdate').hidden=false;$('flowSavedMessage').textContent=`Opened “${report.name}”. Showing current synced values.`;panel('flowSaveForm',false);load()}
 async function saveCurrent(update){if(!$('flowSaveForm').reportValidity())return;const buttons=[$('flowSaveNew'),$('flowSaveUpdate')];buttons.forEach(b=>b.disabled=true);try{if(!data)throw Error('Apply filters and wait for the report before saving.');const report=await savedRequest('/api/crm/sports-reports'+(update?'/'+selectedId:''),{method:update?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('flowSaveName').value,settings:data.filters,expanded:[...expanded]})});selectedId=report.id;$('flowSaveUpdate').hidden=false;await refreshSaved();panel('flowSaveForm',false);panel('flowSavedPanel',true);$('flowSavedMessage').textContent=`“${report.name}” saved. Its values use the latest synced data.`}catch(e){$('flowSavedMessage').textContent=e.message}finally{buttons.forEach(b=>b.disabled=false)}}
 async function exportReport(format){
@@ -47,7 +55,9 @@ const dateChoices = [$('flowViewCreated'), $('flowViewModified')];
 const reportView = $('flowReportView');
 const summaryLayout = {'by-month': 'month', 'by-centre': 'status'};
 reportView.onchange = () => {
-  $('flowReport').value = summaryLayout[reportView.value] ? 'leads' : reportView.value;
+  $('flowReport').value = 'leads';
+  selectedId = null;
+  $('flowSaveUpdate').hidden = true;
   expanded.clear();
   load();
 };
@@ -250,6 +260,7 @@ $('flowBack').onclick = () => {
 function showDateView(basis) {
   syncDateInputs();
   $('flowBasis').value = basis || 'created';
+  renderSaved();
   $('flowReportContent').hidden = !basis;
   $('flowDateChoices').hidden = Boolean(basis);
   $('flowIntro').hidden = Boolean(basis);
@@ -270,11 +281,15 @@ for (const button of dateChoices) {
     $('flowExpand').disabled = true;
     $('flowScope').textContent = '';
     for (const id of ['flowLeads', 'flowConnected', 'flowTrials', 'flowRegistered']) $(id).textContent = '—';
-    const created = button.dataset.basis === 'created';
-    reportView.value = created ? 'by-month' : 'calls';
-    $('flowReport').value = created ? 'leads' : 'calls';
-    $('flowLayout').value = created ? 'status' : 'month_status';
-    $('flowSource').value = created ? 'leadsquared' : 'all';
+    selectedId = null;
+    $('flowSaveUpdate').hidden = true;
+    $('flowSavedMessage').textContent = '';
+    panel('flowSavedPanel', false);
+    panel('flowSaveForm', false);
+    reportView.value = 'by-month';
+    $('flowReport').value = 'leads';
+    $('flowLayout').value = 'month';
+    $('flowSource').value = 'leadsquared';
     resetDates();
     showDateView(button.dataset.basis);
     $('flowBack').focus();
