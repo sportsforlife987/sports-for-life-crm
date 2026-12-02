@@ -94,15 +94,12 @@ async function init() {
  try {
   const status = await api('/api/status');
   hosted = Boolean(status.hosted);
-  $('hostedSignOut').hidden = !hosted;
   if (hosted && status.connected) {
    liveEnabled = true;
    $('source').value = 'live';
    $('startLive').disabled = true;
    $('stopLive').disabled = false;
    $('liveState').textContent = 'Connected · choose a date range to fetch leads';
-   if (window.CRM) window.CRM.startHosted?.();
-   else document.addEventListener('DOMContentLoaded', () => window.CRM?.startHosted(), {once: true});
   }
   connectionState(status.connected);
  } catch (error) {

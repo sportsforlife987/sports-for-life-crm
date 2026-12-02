@@ -13,11 +13,10 @@ vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname, '
  await new Promise(setImmediate);
  assert.equal(requests,0,'Configured credentials must not fetch leads on page load');
  assert.equal(crmStarts,0,'Saved CRM initialization must not start backend sync');
- assert.equal(hostedStarts,Number(hosted),'Only the hosted dashboard starts automatic saved-data sync');
+ assert.equal(hostedStarts,0,'Opening the dashboard never starts saved-data sync');
  if (hosted) {
    assert.equal(get('connectionLabel').textContent,'LeadSquared connected');
    assert.equal(get('source').value,'live');
-   assert.equal(get('hostedSignOut').hidden,false);
    get('filters').onsubmit({preventDefault(){}});
    assert.equal(requests,1,'Hosted preview can fetch leads immediately');
    get('stopLive').onclick();
