@@ -57,8 +57,10 @@ $('flowCloseFilters').onclick = () => filterDrawer.close();
 
 const dateFrom = $('flowDateFrom');
 const dateThrough = $('flowDateThrough');
+const datePreset = $('flowDatePreset');
 
 function syncDateInputs() {
+  datePreset.value = 'custom';
   dateFrom.value = $('flowStart').value;
   dateThrough.value = $('flowEnd').value;
   dateThrough.setCustomValidity('');
@@ -75,8 +77,40 @@ function applyDates() {
   load();
 }
 
+function presetDates(preset) {
+  if (preset === 'all') return ['', ''];
+  const [year, month, day] = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date()).split('-').map(Number);
+  const date = (monthOffset, dayOfMonth) => new Date(Date.UTC(year, month - 1 + monthOffset, dayOfMonth))
+    .toISOString().slice(0, 10);
+  switch (preset) {
+    case 'today': return [date(0, day), date(0, day)];
+    case 'tomorrow': return [date(0, day + 1), date(0, day + 1)];
+    case 'yesterday': return [date(0, day - 1), date(0, day - 1)];
+    case '7': return [date(0, day - 6), date(0, day)];
+    case '30': return [date(0, day - 29), date(0, day)];
+    case 'month': return [date(0, 1), date(0, day)];
+    case 'last-month': return [date(-1, 1), date(0, 0)];
+    case '3-months': {
+      const lastDay = new Date(Date.UTC(year, month - 3, 0)).getUTCDate();
+      return [date(-3, Math.min(day, lastDay)), date(0, day)];
+    }
+  }
+}
+
+datePreset.onchange = () => {
+  if (datePreset.value === 'custom') return;
+  [dateFrom.value, dateThrough.value] = presetDates(datePreset.value);
+  dateThrough.setCustomValidity('');
+  $('flowDateFilter').requestSubmit();
+};
+
 for (const input of [dateFrom, dateThrough]) {
-  input.oninput = () => dateThrough.setCustomValidity('');
+  input.oninput = () => {
+    datePreset.value = 'custom';
+    dateThrough.setCustomValidity('');
+  };
 }
 $('flowDateFilter').onsubmit = event => {
   event.preventDefault();
