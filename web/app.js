@@ -94,6 +94,7 @@ async function init() {
  try {
   const status = await api('/api/status');
   hosted = Boolean(status.hosted);
+  $('hostedSignOut').hidden = !hosted;
   if (hosted && status.connected) {
    liveEnabled = true;
    $('source').value = 'live';
