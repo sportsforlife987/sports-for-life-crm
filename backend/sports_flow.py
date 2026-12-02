@@ -21,7 +21,7 @@ OVERVIEW = ['Leads', 'Connected', 'Not connected', 'Outcome not recorded',
             'Interested', 'Trials done', 'Registrations done']
 STATUS_ORDER = {
     'calls': ['Not recorded', 'Connected', 'Not Connected'],
-    'interest': ['Conversation in Progress', 'Interested', 'Not Eligible', 'Not Interested', 'Not recorded'],
+    'interest': ['Not recorded', 'Conversation in Progress', 'Interested', 'Not Eligible', 'Not Interested'],
     'trials': ['Future Trial', 'Not Interested', 'Trail Done', 'Trail Rescheduled', 'Trial Follow-up', 'Trial Status Not Updated'],
     'registrations': ['Not Interested', 'Registration Done', 'Registration Not Done'],
 }
@@ -217,9 +217,10 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     preferred = STATUS_ORDER.get(report, ['Leads'])
     ordered_statuses = [s for s in preferred if s in statuses] + sorted(statuses - set(preferred))
     if layout == 'status':
-        if report == 'calls':
+        if report in ('calls', 'interest'):
             ordered_statuses = preferred + sorted(statuses - set(preferred))
-        columns = [{'key':s,'label': 'No call outcome recorded' if report == 'calls' and s == 'Not recorded' else s,'group':''}
+        missing_label = {'calls': 'No call outcome recorded', 'interest': 'No connected outcome recorded'}.get(report, 'Not recorded')
+        columns = [{'key':s,'label': missing_label if s == 'Not recorded' else s,'group':''}
                    for s in (OVERVIEW if report == 'overview' else ordered_statuses)]
     elif layout == 'month' or report == 'overview':
         columns = [{'key':m,'label':m,'group':''} for m in ordered_months]
