@@ -3,6 +3,12 @@
   "framework": "fastapi",
   "regions": ["iad1"],
   "schedules": {
+    "leadsquared-sync": {
+      "schedule": "0,15,30,45 * * * *",
+      "timezone": "Asia/Kolkata",
+      "path": "/api/cron/lead-sync",
+      "requestMethod": "GET"
+    },
     "gmail-enrollments": {
       "schedule": "0 * * * *",
       "timezone": "Asia/Kolkata",
