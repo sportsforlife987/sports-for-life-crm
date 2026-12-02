@@ -57,7 +57,8 @@ async function refreshSummary({background=false}={}){
   if(enabled&&pendingResume&&sync.state==='paused'){const result=await request('/api/crm/sync/start',{method:'POST'});pendingResume=result.state==='paused';pollTimer=setTimeout(refreshSummary,2000)}
   else if(running)pollTimer=setTimeout(refreshSummary,2000);
   else if(enabled&&sync.state==='complete')pollTimer=setTimeout(()=>window.CRM.start(),60000);
- }catch(error){byId('crmImportStatus').textContent=error.message;if(background)window.dispatchEvent(new CustomEvent('crm:refreshfailed'));if(enabled)pollTimer=setTimeout(refreshSummary,5000)}
+  return true;
+ }catch(error){byId('crmImportStatus').textContent=error.message;if(background)window.dispatchEvent(new CustomEvent('crm:refreshfailed'));if(enabled)pollTimer=setTimeout(refreshSummary,5000);return false}
 }
 window.addEventListener('crm:datachanged',()=>{lastSignature='';refreshSummary({background:true})});
 byId('crmSyncNow').onclick=async()=>{
@@ -67,8 +68,13 @@ byId('crmSyncNow').onclick=async()=>{
  try{
   const result=await request('/api/crm/sync/now',{method:'POST'});
   lastSignature='';
-  await refreshSummary({background:true});
-  status.textContent=result.state==='complete'?result.message:'Sync is still in progress. The next scheduled run can continue it.';
+  let refreshed=await refreshSummary({background:true});
+  if(!refreshed){
+   await new Promise(resolve=>setTimeout(resolve,1500));
+   refreshed=await refreshSummary({background:true});
+  }
+  if(result.state!=='complete')status.textContent='Sync is still in progress. The next scheduled run can continue it.';
+  else status.textContent=refreshed?result.message:'Sync completed. Reload the dashboard to update the totals.';
  }catch(error){status.textContent=error.message}
  finally{button.disabled=false}
 };
