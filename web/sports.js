@@ -11,7 +11,7 @@ async function savedRequest(url,options){const response=await fetch(url,options)
 function panel(id,open){$(id).hidden=!open;$(id==='flowSavedPanel'?'flowSavedToggle':'flowSaveToggle').setAttribute('aria-expanded',String(open))}
 function renderSaved(){
 const basis=$('flowBasis').value, label=basis==='created'?'Created On':'Modified On';
-const matching=saved.filter(report=>report.settings.basis===basis);
+const matching=saved.filter(report=>report.settings.basis===basis && (basis==='created' || report.settings.report==='calls'));
 const list=$('flowSavedList');
 list.replaceChildren();
 $('flowSavedTitle').textContent=`Saved reports · ${label}`;
@@ -270,8 +270,11 @@ $('flowBack').onclick = () => {
 function showDateView(basis) {
   syncDateInputs();
   $('flowBasis').value = basis || 'created';
-  $('flowWonOption').hidden = basis !== 'created';
-  $('flowWonOption').disabled = basis !== 'created';
+  for (const option of reportView.options) {
+    if (!option.value) continue;
+    option.hidden = basis === 'modified' && option.value !== 'phone-outcomes';
+    option.disabled = option.hidden;
+  }
   renderSaved();
   $('flowReportContent').hidden = !basis;
   $('flowDateChoices').hidden = Boolean(basis);
@@ -298,10 +301,11 @@ for (const button of dateChoices) {
     $('flowSavedMessage').textContent = '';
     panel('flowSavedPanel', false);
     panel('flowSaveForm', false);
-    reportView.value = 'by-month';
-    $('flowReport').value = 'leads';
-    $('flowLayout').value = 'month';
-    $('flowSource').value = 'leadsquared';
+    const modified = button.dataset.basis === 'modified';
+    reportView.value = modified ? 'phone-outcomes' : 'by-month';
+    $('flowReport').value = modified ? 'calls' : 'leads';
+    $('flowLayout').value = modified ? 'status' : 'month';
+    $('flowSource').value = modified ? 'api' : 'leadsquared';
     resetDates();
     showDateView(button.dataset.basis);
     $('flowBack').focus();
