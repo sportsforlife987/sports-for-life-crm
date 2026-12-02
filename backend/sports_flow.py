@@ -130,6 +130,9 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     summary = Counter(); undated = 0; report_count = 0
     unmapped = 0; reference_used = 0; centre_sources = Counter()
     seen_prospects = set()
+    include_monthly_outcomes = (report, layout, basis, source) == ('leads', 'month', 'created', 'leadsquared')
+    monthly_outcomes = defaultdict(Counter)
+    outcome_totals = Counter()
     for record in records:
         manual = str(record['lead_key']).strip().casefold().startswith('manual')
         if source in ('api', 'leadsquared') and manual or source == 'manual' and not manual:
@@ -196,6 +199,11 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         summary['registrations_done'] += registration == 'Registration Done'
         summary['manual'] += manual
         month = stamp[:7] if stamp else 'Undated'
+        if include_monthly_outcomes:
+            sport_name = label(crm_store.workbook_sport(row.get('Sports'), row.get('Source Campaign'),
+                                                       row.get('Sport')), '[No Value]')
+            monthly_outcomes[sport_name][month, call] += 1
+            outcome_totals[month, call] += 1
         undated += not bool(stamp)
         if report == 'interest' and call != 'Connected':
             continue
@@ -251,7 +259,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         entry = pack(name, groups[name])
         entry['centres'] = [pack(c, values) for c,values in sorted(children[name].items(), key=lambda x:x[0].casefold())]
         rows.append(entry)
-    return {'columns':columns, 'rows':rows, 'totals':pack('Grand total', totals),
+    result = {'columns':columns, 'rows':rows, 'totals':pack('Grand total', totals),
             'summary':dict(summary), 'report_count':report_count, 'undated':undated,
             'date_label':date_label, 'unmapped_centres':unmapped,
             'reference_centres_used':reference_used, 'centre_assignment_sources':dict(centre_sources),
@@ -260,3 +268,18 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             'mapping_watermarks':watermarks, 'sync':dict(live_crm.STATE),
             'filters':{'report':report,'layout':layout,'basis':basis,'source':source,
                        'start':start,'end':end,'sport':sport,'centre':centre,'trial_done_only':trial_done_only,'centre_basis':centre_basis}}
+    if include_monthly_outcomes:
+        preferred = STATUS_ORDER['calls']
+        outcomes = preferred + sorted({outcome for _, outcome in outcome_totals} - set(preferred))
+
+        def outcome_row(name, counts):
+            return {'name': name, 'values': [[counts[month, outcome] for outcome in outcomes]
+                                             for month in ordered_months], 'total': sum(counts.values())}
+
+        result['monthly_outcomes'] = {
+            'months': ordered_months,
+            'outcomes': ['No outcome recorded' if outcome == 'Not recorded' else outcome for outcome in outcomes],
+            'rows': [outcome_row(name, monthly_outcomes[name]) for name in sorted(monthly_outcomes, key=str.casefold)],
+            'totals': outcome_row('Grand total', outcome_totals),
+        }
+    return result
