@@ -60,6 +60,18 @@ async function refreshSummary({background=false}={}){
  }catch(error){byId('crmImportStatus').textContent=error.message;if(background)window.dispatchEvent(new CustomEvent('crm:refreshfailed'));if(enabled)pollTimer=setTimeout(refreshSummary,5000)}
 }
 window.addEventListener('crm:datachanged',()=>{lastSignature='';refreshSummary({background:true})});
+byId('crmSyncNow').onclick=async()=>{
+ const button=byId('crmSyncNow'),status=byId('crmSyncNowStatus');
+ button.disabled=true;
+ status.textContent='Fetching the latest leads…';
+ try{
+  const result=await request('/api/crm/sync/now',{method:'POST'});
+  lastSignature='';
+  await refreshSummary({background:true});
+  status.textContent=result.state==='complete'?result.message:'Sync is still in progress. The next scheduled run can continue it.';
+ }catch(error){status.textContent=error.message}
+ finally{button.disabled=false}
+};
 window.CRM={async start(){enabled=true;clearTimeout(pollTimer);try{const result=await request('/api/crm/sync/start',{method:'POST'});pendingResume=result.state==='paused';refreshSummary()}catch(error){byId('crmImportStatus').textContent=error.message}},async stop(){enabled=false;pendingResume=false;clearTimeout(pollTimer);try{await request('/api/crm/sync/stop',{method:'POST'});refreshSummary()}catch(error){byId('crmImportStatus').textContent=error.message}}};
 function selectRange(kind,fetchRows=true){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const [year,month,day]=today.split('-').map(Number);

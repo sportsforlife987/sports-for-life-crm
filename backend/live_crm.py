@@ -536,6 +536,17 @@ def _run(keys, call, normalize):
             STATE.update(state='error', message=getattr(error, 'detail', None) or (str(error) if isinstance(error, ValueError) else 'LeadSquared sync failed. Retry the connection.'))
 
 
+def reserve_hosted_manual_sync():
+    """Share the manual request cooldown across all hosted instances."""
+    now = datetime.now(timezone.utc)
+    with connect() as con:
+        return con.execute('''
+            INSERT INTO sync_meta (key, value) VALUES ('hosted_manual_sync_requested_at', ?)
+            ON CONFLICT (key) DO UPDATE SET value=excluded.value
+            WHERE sync_meta.value <= ? RETURNING key
+        ''', (now.isoformat(), (now - timedelta(minutes=1)).isoformat())).fetchone() is not None
+
+
 def hosted_step(keys, call, normalize):
     """Fetch and commit one page, with a shared cursor and lock on PostgreSQL."""
     with connect() as con:

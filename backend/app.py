@@ -38,6 +38,7 @@ ALLOWED_HOSTS = [HOSTED_HOST] if HOSTED and HOSTED_HOST else ["127.0.0.1", "loca
 ENROLLMENT_CRON_PATH = "/api/cron/enrollments"
 REFERRAL_CRON_PATH = "/api/cron/referral-spend"
 LEAD_SYNC_CRON_PATH = "/api/cron/lead-sync"
+LEAD_SYNC_NOW_PATH = "/api/crm/sync/now"
 REPORT_CRON_PATHS = {ENROLLMENT_CRON_PATH, REFERRAL_CRON_PATH, LEAD_SYNC_CRON_PATH}
 
 
@@ -52,7 +53,8 @@ def configured_keys():
 @app.middleware("http")
 async def protect_dashboard(request: Request, call_next):
     path = request.url.path
-    if HOSTED and request.method not in {"GET", "HEAD"}:
+    manual_sync = request.method == "POST" and path == LEAD_SYNC_NOW_PATH
+    if HOSTED and request.method not in {"GET", "HEAD"} and not manual_sync:
         return JSONResponse({"detail": "The hosted dashboard is read-only."}, status_code=405,
                             headers={"Cache-Control": "no-store", "Allow": "GET, HEAD"})
     if HOSTED and path.startswith("/api/") and path not in REPORT_CRON_PATHS and path != "/api/status":
@@ -137,6 +139,17 @@ def api_call(keys, endpoint, payload=None, *, stop=None):
 @app.get(LEAD_SYNC_CRON_PATH)
 def sync_hosted_leads(request: Request):
     authorize_report_cron(request)
+    return run_hosted_lead_sync()
+
+
+@app.post(LEAD_SYNC_NOW_PATH)
+def sync_hosted_leads_now():
+    if not HOSTED:
+        raise HTTPException(404)
+    return run_hosted_lead_sync(manual=True)
+
+
+def run_hosted_lead_sync(*, manual=False):
     keys = configured_keys()
     if not keys:
         raise HTTPException(503, "LeadSquared credentials are incomplete.")
@@ -150,18 +163,21 @@ def sync_hosted_leads(request: Request):
 
     deadline = time.monotonic() + 40
     try:
+        if manual and not live_crm.reserve_hosted_manual_sync():
+            raise HTTPException(429, "A manual sync was requested in the last minute. Try again shortly.",
+                                headers={"Retry-After": "60"})
         while True:
             result = live_crm.hosted_step(keys, fetch_page, normalize_leads)
             if result['state'] == 'complete':
-                print('Scheduled LeadSquared sync complete.', flush=True)
+                print('Hosted LeadSquared sync complete.', flush=True)
                 return result
             delay = result['retry_seconds']
             if delay > 2 or time.monotonic() + delay + 10 >= deadline:
-                print('Scheduled LeadSquared sync will resume from the saved cursor.', flush=True)
+                print('Hosted LeadSquared sync will resume from the saved cursor.', flush=True)
                 return JSONResponse(result, status_code=202)
             time.sleep(delay)
     except (Error, ValueError) as error:
-        print(f'Scheduled LeadSquared sync failed ({type(error).__name__}).', flush=True)
+        print(f'Hosted LeadSquared sync failed ({type(error).__name__}).', flush=True)
         raise HTTPException(503, "LeadSquared sync could not finish. It will retry on the next schedule.") from None
 
 
