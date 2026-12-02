@@ -616,19 +616,28 @@ def stop():
 def summary(start='', end=''):
     initialize()
     result = crm_store.summary(DB)
-    result.update(source='live', sync=dict(STATE), completed_at=metadata_value('completed_at'),
+    metadata_keys = (
+        'completed_at', 'enrichment_completed_at', 'enrichment_coverage',
+        'activity_dates_coverage_verified_at', 'registration_completed_at',
+        'payment_completed_at', 'trial_completed_at', 'phone_completed_at',
+    )
+    with connect() as con:
+        metadata = dict(con.execute(
+            'SELECT key,value FROM sync_meta WHERE key IN (?,?,?,?,?,?,?,?)', metadata_keys
+        ))
+    result.update(source='live', sync=dict(STATE), completed_at=metadata.get('completed_at'),
                   unavailable_columns=[h for h in crm_store.HEADERS if h not in FIELD_MAP and h not in PHONE_MAP and h not in TRIAL_MAP and h not in REGISTRATION_MAP and h not in PAYMENT_MAP and h not in ACTIVITY_DATE_MAP.values() and h not in crm_enrichment.COLUMNS],
-                  task_opportunity_mapping={'completed_at':metadata_value('enrichment_completed_at'),
-                      'refresh_minutes':15, 'coverage':json.loads(metadata_value('enrichment_coverage') or '{}'),
+                  task_opportunity_mapping={'completed_at':metadata.get('enrichment_completed_at'),
+                      'refresh_minutes':15, 'coverage':json.loads(metadata.get('enrichment_coverage') or '{}'),
                       'task_rule':'Distinct currently returned tasks of each exact task type, all returned task states; Counter is their sum.',
                       'status_rule':'Latest created opportunity (event 12000), then ModifiedOn and ID; does not override activity outcomes.'},
-                  activity_date_mapping={'completed_at':metadata_value('activity_dates_coverage_verified_at'),'source':'Explicit API ActivityDate, joined by selected activity ID; UTC converted to IST'},
-                  registration_mapping={'completed_at': metadata_value('registration_completed_at')},
-                  payment_mapping={'completed_at': metadata_value('payment_completed_at'),
+                  activity_date_mapping={'completed_at':metadata.get('activity_dates_coverage_verified_at'),'source':'Explicit API ActivityDate, joined by selected activity ID; UTC converted to IST'},
+                  registration_mapping={'completed_at': metadata.get('registration_completed_at')},
+                  payment_mapping={'completed_at': metadata.get('payment_completed_at'),
                                    'amount_rule': 'Latest registration amount, including zero; latest payment amount only if registration amount is blank. Never summed.'},
-                  trial_mapping={'completed_at': metadata_value('trial_completed_at'),
+                  trial_mapping={'completed_at': metadata.get('trial_completed_at'),
                                  'selection': 'Latest recorded Trial by CreatedOn; Unique Leads retains observed Trail Done per workbook rules'},
-                  phone_mapping={'completed_at': metadata_value('phone_completed_at'),
+                  phone_mapping={'completed_at': metadata.get('phone_completed_at'),
                                  'selection': 'Latest recorded Phone Call by CreatedOn, then ModifiedOn and activity ID'})
     first = datetime.strptime(start, '%Y-%m-%d') if start else None
     last = datetime.strptime(end, '%Y-%m-%d') + timedelta(days=1) if end else None
