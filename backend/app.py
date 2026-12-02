@@ -15,6 +15,7 @@ from backend import saved_reports
 from backend import report_export
 from backend import leadsquared_client
 from backend import data_changes
+from backend import database
 from backend import enrollments
 from backend import fetch_metabase_enrollments
 from backend import referral_spend
@@ -36,6 +37,8 @@ ALLOWED_HOSTS = [HOSTED_HOST] if HOSTED and HOSTED_HOST else ["127.0.0.1", "loca
 ENROLLMENT_CRON_PATH = "/api/cron/enrollments"
 REFERRAL_CRON_PATH = "/api/cron/referral-spend"
 REPORT_CRON_PATHS = {ENROLLMENT_CRON_PATH, REFERRAL_CRON_PATH}
+
+
 def configured_keys():
     # Host environment takes precedence. Never copy hosted secrets to a file.
     values = dotenv_values(ROOT / ".env", interpolate=False)
@@ -52,7 +55,7 @@ async def protect_dashboard(request: Request, call_next):
                             headers={"Cache-Control": "no-store", "Allow": "GET, HEAD"})
     if HOSTED and path.startswith("/api/") and path not in REPORT_CRON_PATHS and path != "/api/status":
         if (os.environ.get("CRM_DATABASE_BACKEND") != "postgres" or
-                not os.environ.get("DATABASE_URL", "").strip()):
+                not database.postgres_url()):
             return JSONResponse({"detail": "Hosted CRM database configuration is incomplete."}, status_code=503,
                                 headers={"Cache-Control": "no-store"})
 
@@ -214,7 +217,6 @@ async def import_referral_spend(request: Request, month: str = Query(pattern=r'^
 
 @app.get("/api/status")
 def status():
-    from backend import database
     return {"connected": bool(configured_keys()), "credential_source": "environment", "hosted": HOSTED,
             "database_backend": database.setting('CRM_DATABASE_BACKEND', 'sqlite'),
             "api_requests": leadsquared_client.diagnostics()}

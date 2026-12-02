@@ -19,6 +19,13 @@ def setting(name, default=''):
     return os.environ.get(name, dotenv_values(ROOT / '.env', interpolate=False).get(name) or default)
 
 
+def postgres_url():
+    if os.environ.get('VERCEL') == '1':
+        return (os.environ.get('CRM_HOSTED_DATABASE_URL', '').strip()
+                or os.environ.get('DATABASE_URL', '').strip())
+    return setting('DATABASE_URL').strip()
+
+
 @dataclass(frozen=True)
 class PostgresTarget:
     url: str = field(repr=False)
@@ -35,7 +42,7 @@ def target(database):
     # Explicit temporary/snapshot paths continue to mean SQLite, even when the
     # running app uses PostgreSQL. This keeps test fixtures isolated.
     if backend == 'postgres' and path.parent == (ROOT / 'local_data').resolve() and path.name in SCHEMAS:
-        url = setting('DATABASE_URL').strip()
+        url = postgres_url()
         if not url:
             raise ValueError('Configure DATABASE_URL for PostgreSQL; no SQLite fallback was used.')
         return PostgresTarget(url, SCHEMAS[path.name])

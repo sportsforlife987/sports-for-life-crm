@@ -11,6 +11,7 @@ Set these environment variables in Vercel. Apply them to the environment you int
 | `CRM_HOSTED_ORIGIN` | The canonical HTTPS URL, for example `https://sports-for-life-crm.vercel.app` if Vercel assigns that domain |
 | `CRM_DATABASE_BACKEND` | `postgres` |
 | `DATABASE_URL` | A hosted PostgreSQL application-role connection string with TLS enabled |
+| `CRM_HOSTED_DATABASE_URL` | Optional Production secret that takes precedence over `DATABASE_URL` on Vercel. Use it if an integration manages `DATABASE_URL`. |
 
 The app uses Vercel's `VERCEL=1` system environment variable. Keep Vercel's system environment variables exposed to the project. Use the configured domain when opening the site.
 
