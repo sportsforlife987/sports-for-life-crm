@@ -10,7 +10,7 @@ from backend import live_crm
 from backend import sports_centres
 
 WORKBOOK_STAGE = crm_store.ROOT / 'local_data' / 'master_crm_stage.sqlite3'
-REPORTS = {'overview', 'leads', 'calls', 'interest', 'trials', 'registrations'}
+REPORTS = {'overview', 'leads', 'calls', 'interest', 'trials', 'registrations', 'won'}
 ACTIVITY_DATE_FIELDS = {'calls': 'ActivityDate', 'interest': 'ActivityDate',
                         'trials': 'ActivityDate2', 'registrations': 'ActivityDate4'}
 DATE_LABELS = {'ActivityDate': 'Phone Call Task Modified On', 'ActivityDate2': 'Trial Modified On',
@@ -24,6 +24,7 @@ STATUS_ORDER = {
     'interest': ['Not recorded', 'Conversation in Progress', 'Interested', 'Not Eligible', 'Not Interested'],
     'trials': ['Future Trial', 'Not Interested', 'Trail Done', 'Trail Rescheduled', 'Trial Follow-up', 'Trial Status Not Updated'],
     'registrations': ['Not Interested', 'Registration Done', 'Registration Not Done'],
+    'won': ['Won'],
 }
 
 
@@ -50,7 +51,7 @@ def workbook_records(first, last):
         return records
 
 
-def live_records(centre_basis, use_workbook_sport, leadsquared=False):
+def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportunity_status=False):
     live_crm.initialize()
     with live_crm.connect(snapshot=True) as con:
         con.execute('BEGIN')
@@ -69,6 +70,12 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False):
                 LEFT JOIN api_records a ON a.lead_key=c.lead_key
                 LEFT JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
             """
+        elif opportunity_status:
+            tables_sql += """
+                JOIN api_records a ON a.lead_key=c.lead_key
+                JOIN opportunity_latest o ON o.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
+                WHERE o.status='Won'
+            """
         records = con.execute(query + tables_sql).fetchall()
         locations = {r[0]: r[1] for r in con.execute('SELECT source,target FROM locations')}
         tables = con.table_names() if getattr(con, 'dialect', 'sqlite') == 'postgres' else set()
@@ -81,7 +88,7 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False):
         if centre_basis == 'mapped' and not report_locations:
             raise ValueError('Workbook centre mapping is unavailable. Choose recorded locations.')
         completed = con.execute("SELECT value FROM sync_meta WHERE key='completed_at'").fetchone()
-        watermarks = {r[0]: r[1] for r in con.execute("SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','trial_completed_at','registration_completed_at')")}
+        watermarks = {r[0]: r[1] for r in con.execute("SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','trial_completed_at','registration_completed_at','enrichment_completed_at')")}
     return records, locations, report_locations, reference_centres, completed, watermarks
 
 
@@ -91,6 +98,8 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         raise ValueError('Choose a valid report, layout, date basis and source.')
     if centre_basis not in ('raw', 'mapped'):
         raise ValueError('Choose recorded or workbook-mapped centres.')
+    if report == 'won' and (basis, layout, source) != ('created', 'status', 'api'):
+        raise ValueError('Won leads uses Created On and API lead records.')
     workbook = source == 'workbook'
     leadsquared = source == 'leadsquared'
     if workbook and (report, basis) != ('leads', 'created'):
@@ -112,7 +121,8 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         centre_basis = 'mapped'
         completed, watermarks = None, {}
     else:
-        records, locations, report_locations, reference_centres, completed, watermarks = live_records(centre_basis, use_workbook_sport, leadsquared)
+        records, locations, report_locations, reference_centres, completed, watermarks = live_records(
+            centre_basis, use_workbook_sport, leadsquared, opportunity_status=report == 'won')
     groups = defaultdict(Counter)
     children = defaultdict(lambda: defaultdict(Counter))
     totals = Counter()
@@ -194,7 +204,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         if report == 'registrations' and (registration == 'Not recorded' or trial_done_only and trial != 'Trail Done'):
             continue
         status = {'overview':'Leads', 'leads':'Leads', 'calls':call, 'interest':interest,
-                  'trials':trial, 'registrations':registration}[report]
+                  'trials':trial, 'registrations':registration, 'won':'Won'}[report]
         if workbook and layout == 'status':
             status = 'Count of Lead Number'
         statuses.add(status); months.add(month); report_count += 1
@@ -217,7 +227,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     preferred = STATUS_ORDER.get(report, ['Leads'])
     ordered_statuses = [s for s in preferred if s in statuses] + sorted(statuses - set(preferred))
     if layout == 'status':
-        if report in ('calls', 'interest', 'trials') or (report == 'registrations' and trial_done_only):
+        if report in ('calls', 'interest', 'trials', 'won') or (report == 'registrations' and trial_done_only):
             ordered_statuses = preferred + sorted(statuses - set(preferred))
         labels = {
             'calls': {'Not recorded': 'No call outcome recorded'},

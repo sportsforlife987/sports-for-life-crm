@@ -39,7 +39,7 @@ def validate(value):
         raise ValueError('Use a report name between 1 and 100 characters.')
     if not isinstance(settings, dict):
         raise ValueError('Report settings are required.')
-    choices = {'report': {'overview', 'leads', 'calls', 'interest', 'trials', 'registrations'},
+    choices = {'report': {'overview', 'leads', 'calls', 'interest', 'trials', 'registrations', 'won'},
                'layout': {'status', 'month', 'month_status'}, 'basis': {'created', 'modified'},
                'source': {'api', 'all', 'manual', 'workbook', 'leadsquared'}}
     result = {}
@@ -51,6 +51,8 @@ def validate(value):
         raise ValueError('The staged workbook is available for Created On > Leads Created.')
     if result['source'] == 'leadsquared' and result['report'] != 'leads':
         raise ValueError('LeadSquared Sport is available for lead reports.')
+    if result['report'] == 'won' and (result['basis'], result['layout'], result['source']) != ('created', 'status', 'api'):
+        raise ValueError('Won leads uses Created On and API lead records.')
     result['centre_basis'] = settings.get('centre_basis', 'raw')
     if result['centre_basis'] not in ('raw', 'mapped'):
         raise ValueError('Choose recorded or workbook-mapped centres.')

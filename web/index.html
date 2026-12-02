@@ -60,6 +60,7 @@
     <option value="connected-outcomes">Connected outcomes</option>
     <option value="trial-outcomes">Trial outcomes</option>
     <option value="registration-after-trial">Registration after trial</option>
+    <option id="flowWonOption" value="won-leads">Won leads</option>
   </select></label>
   <label>Date range<select id="flowDatePreset">
     <option value="custom">Custom dates</option>
@@ -118,7 +119,7 @@
   <button id="flowCloseFilters" class="secondary" type="button" autofocus>Close</button>
 </div>
 <form id="flowFilters" class="flowFilters">
-<select id="flowReport" hidden aria-label="Report"><option value="overview">Sports overview</option><option value="leads">Leads created</option><option value="calls">Call outcomes</option><option value="interest">Connected outcomes</option><option value="trials">Trial status</option><option value="registrations">Registration status</option></select>
+<select id="flowReport" hidden aria-label="Report"><option value="overview">Sports overview</option><option value="leads">Leads created</option><option value="calls">Call outcomes</option><option value="interest">Connected outcomes</option><option value="trials">Trial status</option><option value="registrations">Registration status</option><option value="won">Won leads</option></select>
 <label>Columns<select id="flowLayout"><option value="status">Status breakdown</option><option value="month">Month totals</option><option value="month_status">Month and status</option></select></label>
 <select id="flowBasis" hidden aria-label="Date basis"><option value="created">Created On</option><option value="modified">Modified On</option></select>
 <label>Records<select id="flowSource"><option value="workbook" disabled>Master CRM workbook</option><option value="all">API and manual records</option><option value="api">Live API leads only</option><option value="leadsquared" disabled>LeadSquared Sport (API only)</option><option value="manual">Manual records only</option></select></label>
