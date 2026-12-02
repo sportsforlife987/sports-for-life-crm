@@ -167,7 +167,7 @@ def run_hosted_lead_sync(*, manual=False):
             raise HTTPException(429, "A manual sync was requested in the last minute. Try again shortly.",
                                 headers={"Retry-After": "60"})
         while True:
-            result = live_crm.hosted_step(keys, fetch_page, normalize_leads)
+            result = live_crm.hosted_step(keys, fetch_page, normalize_leads, force=manual)
             if result['state'] == 'complete':
                 print('Hosted LeadSquared sync complete.', flush=True)
                 return result

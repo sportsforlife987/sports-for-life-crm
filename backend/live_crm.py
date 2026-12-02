@@ -547,7 +547,7 @@ def reserve_hosted_manual_sync():
         ''', (now.isoformat(), (now - timedelta(minutes=1)).isoformat())).fetchone() is not None
 
 
-def hosted_step(keys, call, normalize):
+def hosted_step(keys, call, normalize, *, force=False):
     """Fetch and commit one page, with a shared cursor and lock on PostgreSQL."""
     with connect() as con:
         acquired = con.execute('SELECT pg_try_advisory_xact_lock(1936092236, 2)').fetchone()[0]
@@ -562,7 +562,7 @@ def hosted_step(keys, call, normalize):
             cursor = json.loads(saved['hosted_sync_cursor'])
         else:
             previous = datetime.fromisoformat(watermark) if watermark else None
-            if previous and now - previous < timedelta(seconds=60):
+            if previous and now - previous < timedelta(seconds=60) and not force:
                 return {'state': 'complete', 'message': 'Saved LeadSquared data is up to date.', 'retry_seconds': 60}
             cursor = {
                 'started': now.isoformat(),
