@@ -213,8 +213,7 @@ function paintCreatedCentres(result) {
   groups.find(group => group.name === focusedSport)?.button.focus({preventScroll: true});
 }
 
-function paintMonthlyOutcomes(breakdown) {
-  const section = $('flowMonthlyOutcomes');
+function paintMonthlyBreakdown(section, breakdown) {
   section.hidden = !breakdown?.rows.length;
   if (section.hidden) return;
   const table = section.querySelector('table');
@@ -264,7 +263,8 @@ function paintLeadSummary(result, view) {
   const centreReport = $('flowCreatedCentres');
   const {start, end, basis} = result.filters;
   const byMonth = view === 'by-month';
-  paintMonthlyOutcomes(byMonth ? result.monthly_outcomes : null);
+  paintMonthlyBreakdown($('flowMonthlyOutcomes'), byMonth ? result.monthly_outcomes : null);
+  paintMonthlyBreakdown($('flowMonthlyTrials'), byMonth ? result.monthly_trials : null);
   const dateVerb = basis === 'created' ? 'Created' : 'Modified';
   $('flowCreatedSummaryTitle').textContent = `Leads ${dateVerb} by ${byMonth ? 'Month' : 'Sport and Centre'}`;
   const range = start && start === end ? start : `${start || 'Earliest available'} to ${end || 'latest available'}`;
@@ -408,6 +408,7 @@ async function load({background = false} = {}) {
       $('flowCreatedSummaryScope').textContent = '';
       $('flowCreatedSummaryWrap').hidden = true;
       $('flowMonthlyOutcomes').hidden = true;
+      $('flowMonthlyTrials').hidden = true;
       $('flowCreatedCentres').hidden = true;
     } else {
       $('flowTable').hidden = true;

@@ -130,9 +130,9 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     summary = Counter(); undated = 0; report_count = 0
     unmapped = 0; reference_used = 0; centre_sources = Counter()
     seen_prospects = set()
-    include_monthly_outcomes = (report, layout, basis, source) == ('leads', 'month', 'created', 'leadsquared')
+    include_monthly_breakdowns = (report, layout, basis, source) == ('leads', 'month', 'created', 'leadsquared')
     monthly_outcomes = defaultdict(Counter)
-    outcome_totals = Counter()
+    monthly_trials = defaultdict(Counter)
     for record in records:
         manual = str(record['lead_key']).strip().casefold().startswith('manual')
         if source in ('api', 'leadsquared') and manual or source == 'manual' and not manual:
@@ -199,11 +199,13 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         summary['registrations_done'] += registration == 'Registration Done'
         summary['manual'] += manual
         month = stamp[:7] if stamp else 'Undated'
-        if include_monthly_outcomes:
-            sport_name = label(crm_store.workbook_sport(row.get('Sports'), row.get('Source Campaign'),
-                                                       row.get('Sport')), '[No Value]')
+        if include_monthly_breakdowns:
+            unique = crm_store.unique_row(row, record['trial_done'], locations, opportunity_overrides=False)
+            sport_name = label(unique['Sports'], '[No Value]')
             monthly_outcomes[sport_name][month, call] += 1
-            outcome_totals[month, call] += 1
+            trial_status = label(unique['Trail Status'])
+            if trial_status != 'Not recorded':
+                monthly_trials[sport_name][month, trial_status] += 1
         undated += not bool(stamp)
         if report == 'interest' and call != 'Connected':
             continue
@@ -268,18 +270,25 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             'mapping_watermarks':watermarks, 'sync':dict(live_crm.STATE),
             'filters':{'report':report,'layout':layout,'basis':basis,'source':source,
                        'start':start,'end':end,'sport':sport,'centre':centre,'trial_done_only':trial_done_only,'centre_basis':centre_basis}}
-    if include_monthly_outcomes:
-        preferred = STATUS_ORDER['calls']
-        outcomes = preferred + sorted({outcome for _, outcome in outcome_totals} - set(preferred))
+    def monthly_breakdown(sport_counts, preferred, labels):
+        counts_total = Counter()
+        for counts in sport_counts.values():
+            counts_total.update(counts)
+        statuses = preferred + sorted({status for _, status in counts_total} - set(preferred))
 
-        def outcome_row(name, counts):
-            return {'name': name, 'values': [[counts[month, outcome] for outcome in outcomes]
+        def monthly_row(name, counts):
+            return {'name': name, 'values': [[counts[month, status] for status in statuses]
                                              for month in ordered_months], 'total': sum(counts.values())}
 
-        result['monthly_outcomes'] = {
+        return {
             'months': ordered_months,
-            'outcomes': ['No outcome recorded' if outcome == 'Not recorded' else outcome for outcome in outcomes],
-            'rows': [outcome_row(name, monthly_outcomes[name]) for name in sorted(monthly_outcomes, key=str.casefold)],
-            'totals': outcome_row('Grand total', outcome_totals),
+            'outcomes': [labels.get(status, status) for status in statuses],
+            'rows': [monthly_row(name, sport_counts[name]) for name in sorted(sport_counts, key=str.casefold)],
+            'totals': monthly_row('Grand total', counts_total),
         }
+    if include_monthly_breakdowns:
+        result['monthly_outcomes'] = monthly_breakdown(
+            monthly_outcomes, STATUS_ORDER['calls'], {'Not recorded': 'No outcome recorded'})
+        result['monthly_trials'] = monthly_breakdown(
+            monthly_trials, STATUS_ORDER['trials'], {'Trail Done': 'Trial Done', 'Trail Rescheduled': 'Trial Rescheduled'})
     return result

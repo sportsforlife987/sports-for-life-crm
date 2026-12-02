@@ -274,26 +274,26 @@ main{max-width:1920px;padding:36px 30px 28px}
 .flowCreatedSummary > p { font-size: 13px; }
 #flowCreatedSummaryStatus:not(:empty) { margin-top: 8px; }
 #flowCreatedSummaryWrap { margin-top: 10px; }
-#flowMonthlyOutcomes { margin-top: 28px; }
-#flowMonthlyOutcomes p { margin: 0 0 10px; font-size: 13px; }
-#flowMonthlyOutcomes table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; }
-#flowMonthlyOutcomes th, #flowMonthlyOutcomes td {
+.flowMonthlyBreakdown { margin-top: 28px; }
+.flowMonthlyBreakdown p { margin: 0 0 10px; font-size: 13px; }
+.flowMonthlyBreakdown table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.flowMonthlyBreakdown th, .flowMonthlyBreakdown td {
   padding: 10px 12px;
   white-space: nowrap;
   text-align: right;
   border-bottom: 1px solid var(--line);
 }
-#flowMonthlyOutcomes thead { position: sticky; top: 0; z-index: 2; }
-#flowMonthlyOutcomes thead th, #flowMonthlyOutcomes .flowMonthTotal { background: var(--surface-alt); }
-#flowMonthlyOutcomes th[scope="colgroup"] { text-align: center; border-inline-start: 1px solid var(--line); }
-#flowMonthlyOutcomes th[scope="row"], #flowMonthlyOutcomes th[rowspan]:first-child {
+.flowMonthlyBreakdown thead { position: sticky; top: 0; z-index: 2; }
+.flowMonthlyBreakdown thead th, .flowMonthlyBreakdown .flowMonthTotal { background: var(--surface-alt); }
+.flowMonthlyBreakdown th[scope="colgroup"] { text-align: center; border-inline-start: 1px solid var(--line); }
+.flowMonthlyBreakdown th[scope="row"], .flowMonthlyBreakdown th[rowspan]:first-child {
   position: sticky;
   left: 0;
   z-index: 1;
   text-align: left;
   background: var(--surface);
 }
-#flowMonthlyOutcomes tfoot tr > * { background: var(--selected); font-weight: 650; }
+.flowMonthlyBreakdown tfoot tr > * { background: var(--selected); font-weight: 650; }
 #flowCreatedSummaryTable { font-variant-numeric: tabular-nums; }
 #flowCreatedSummaryTable th,
 #flowCreatedSummaryTable td {
