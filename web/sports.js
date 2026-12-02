@@ -1,7 +1,7 @@
 /* Sports Flow is a read-only pivot over the complete stored Unique Leads set. */
 (function(){
 const $=id=>document.getElementById(id), expanded=new Set();let active=false, data=null, generation=0, timer=null, loading=false, pendingReload=false, savedTimer=null;
-const names={overview:'Sports overview',leads:'Leads created',calls:'Call outcomes',interest:'Connected outcomes',trials:'Trial status',registrations:'Registration status'};
+const names={overview:'Sports overview',leads:'Leads created',calls:'Phone call outcomes',interest:'Connected outcomes',trials:'Trial status',registrations:'Registration status'};
 function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
 function options(id,values,label){const select=$(id),chosen=select.value;select.replaceChildren(new Option(label,''),...values.map(v=>new Option(v,v)));if(chosen&&!values.includes(chosen))select.add(new Option(chosen+' (no matches)',chosen));select.value=chosen}
 function month(v){if(v==='Undated')return v;const [y,m]=v.split('-').map(Number);return new Intl.DateTimeFormat('en-IN',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(y,m-1,1)))}
@@ -38,6 +38,9 @@ const savedSettings = report.settings;
 reportView.value = savedSettings.report === 'leads' && savedSettings.source === 'leadsquared' && savedSettings.centre_basis === 'raw'
   ? (Object.keys(summaryLayout).find(view => summaryLayout[view] === savedSettings.layout) || '')
   : '';
+if (savedSettings.report === 'calls' && savedSettings.layout === 'status' && savedSettings.source === 'api' && savedSettings.centre_basis === 'raw') {
+  reportView.value = 'phone-outcomes';
+}
 const ids={centre_basis:'flowCentreBasis',report:'flowReport',layout:'flowLayout',basis:'flowBasis',source:'flowSource',sport:'flowSport',centre:'flowCentre',start:'flowStart',end:'flowEnd'};for(const [key,id]of Object.entries(ids)){const input=$(id),value=report.settings[key]??(key==='centre_basis'?'raw':'');if(input.tagName==='SELECT'&&![...input.options].some(o=>o.value===value))input.add(new Option(value,value));input.value=value} showDateView(report.settings.basis);$('flowTrialOnly').checked=report.settings.trial_done_only;expanded.clear();for(const name of report.expanded)expanded.add(name);$('flowSaveName').value=report.name;$('flowSaveUpdate').hidden=false;$('flowSavedMessage').textContent=`Opened “${report.name}”. Showing current synced values.`;panel('flowSaveForm',false);load()}
 async function saveCurrent(update){if(!$('flowSaveForm').reportValidity())return;const buttons=[$('flowSaveNew'),$('flowSaveUpdate')];buttons.forEach(b=>b.disabled=true);try{if(!data)throw Error('Apply filters and wait for the report before saving.');const report=await savedRequest('/api/crm/sports-reports'+(update?'/'+selectedId:''),{method:update?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('flowSaveName').value,settings:data.filters,expanded:[...expanded]})});selectedId=report.id;$('flowSaveUpdate').hidden=false;await refreshSaved();panel('flowSaveForm',false);panel('flowSavedPanel',true);$('flowSavedMessage').textContent=`“${report.name}” saved. Its values use the latest synced data.`}catch(e){$('flowSavedMessage').textContent=e.message}finally{buttons.forEach(b=>b.disabled=false)}}
 async function exportReport(format){
@@ -55,7 +58,11 @@ const dateChoices = [$('flowViewCreated'), $('flowViewModified')];
 const reportView = $('flowReportView');
 const summaryLayout = {'by-month': 'month', 'by-centre': 'status'};
 reportView.onchange = () => {
-  $('flowReport').value = 'leads';
+  const phone = reportView.value === 'phone-outcomes';
+  $('flowReport').value = phone ? 'calls' : 'leads';
+  $('flowLayout').value = phone ? 'status' : summaryLayout[reportView.value];
+  $('flowSource').value = phone ? 'api' : 'leadsquared';
+  $('flowCentreBasis').value = 'raw';
   selectedId = null;
   $('flowSaveUpdate').hidden = true;
   expanded.clear();
@@ -357,6 +364,7 @@ async function load({background = false} = {}) {
   }
   const params = background && data ? {...data.filters} : settings();
   if (layout) Object.assign(params, {report: 'leads', layout, source: 'leadsquared', centre_basis: 'raw'});
+  if (view === 'phone-outcomes') Object.assign(params, {report: 'calls', layout: 'status'});
   loading = true;
   clearTimeout(timer);
   const run = ++generation;

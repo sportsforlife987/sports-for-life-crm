@@ -20,7 +20,7 @@ SPORT_NAMES = {s.casefold(): s for s in ('Badminton', 'Basketball', 'Chess', 'Cr
 OVERVIEW = ['Leads', 'Connected', 'Not connected', 'Outcome not recorded',
             'Interested', 'Trials done', 'Registrations done']
 STATUS_ORDER = {
-    'calls': ['Connected', 'Not Connected', 'Not recorded'],
+    'calls': ['Not recorded', 'Connected', 'Not Connected'],
     'interest': ['Conversation in Progress', 'Interested', 'Not Eligible', 'Not Interested', 'Not recorded'],
     'trials': ['Future Trial', 'Not Interested', 'Trail Done', 'Trail Rescheduled', 'Trial Follow-up', 'Trial Status Not Updated'],
     'registrations': ['Not Interested', 'Registration Done', 'Registration Not Done'],
@@ -217,7 +217,10 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     preferred = STATUS_ORDER.get(report, ['Leads'])
     ordered_statuses = [s for s in preferred if s in statuses] + sorted(statuses - set(preferred))
     if layout == 'status':
-        columns = [{'key':s,'label':s,'group':''} for s in (OVERVIEW if report == 'overview' else ordered_statuses)]
+        if report == 'calls':
+            ordered_statuses = preferred + sorted(statuses - set(preferred))
+        columns = [{'key':s,'label': 'No call outcome recorded' if report == 'calls' and s == 'Not recorded' else s,'group':''}
+                   for s in (OVERVIEW if report == 'overview' else ordered_statuses)]
     elif layout == 'month' or report == 'overview':
         columns = [{'key':m,'label':m,'group':''} for m in ordered_months]
     else:
