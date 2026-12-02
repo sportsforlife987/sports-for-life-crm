@@ -217,10 +217,14 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     preferred = STATUS_ORDER.get(report, ['Leads'])
     ordered_statuses = [s for s in preferred if s in statuses] + sorted(statuses - set(preferred))
     if layout == 'status':
-        if report in ('calls', 'interest'):
+        if report in ('calls', 'interest', 'trials'):
             ordered_statuses = preferred + sorted(statuses - set(preferred))
-        missing_label = {'calls': 'No call outcome recorded', 'interest': 'No connected outcome recorded'}.get(report, 'Not recorded')
-        columns = [{'key':s,'label': missing_label if s == 'Not recorded' else s,'group':''}
+        labels = {
+            'calls': {'Not recorded': 'No call outcome recorded'},
+            'interest': {'Not recorded': 'No connected outcome recorded'},
+            'trials': {'Trail Done': 'Trial Done', 'Trail Rescheduled': 'Trial Rescheduled'},
+        }.get(report, {})
+        columns = [{'key':s,'label':labels.get(s, s),'group':''}
                    for s in (OVERVIEW if report == 'overview' else ordered_statuses)]
     elif layout == 'month' or report == 'overview':
         columns = [{'key':m,'label':m,'group':''} for m in ordered_months]

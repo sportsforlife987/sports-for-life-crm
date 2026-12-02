@@ -57,7 +57,7 @@ refreshSaved().catch(e=>{$('flowSavedMessage').textContent=e.message});
 const dateChoices = [$('flowViewCreated'), $('flowViewModified')];
 const reportView = $('flowReportView');
 const summaryLayout = {'by-month': 'month', 'by-centre': 'status'};
-const outcomeReports = {'phone-outcomes': 'calls', 'connected-outcomes': 'interest'};
+const outcomeReports = {'phone-outcomes': 'calls', 'connected-outcomes': 'interest', 'trial-outcomes': 'trials'};
 reportView.onchange = () => {
   const outcomeReport = outcomeReports[reportView.value];
   $('flowReport').value = outcomeReport || 'leads';
@@ -385,10 +385,11 @@ async function load({background = false} = {}) {
       return;
     }
     for(const [id,key]of [['flowLeads','leads'],['flowConnected','connected'],['flowTrials','trials_done'],['flowRegistered','registrations_done']])$(id).textContent=(data.summary[key]||0).toLocaleString();$('flowReportTitle').textContent=names[params.report];const workbook=params.source==='workbook';const description=workbook?'Master CRM workbook rows':(params.source==='api'||params.source==='leadsquared')?'API leads':params.source==='manual'?'manual records':'API and manual records';$('flowScope').textContent=`${data.report_count.toLocaleString()} ${workbook?"":"unique "}${description} · ${params.start||'Earliest available'} to ${params.end||'latest available'} · ${data.date_label} in IST · ${params.centre_basis==='mapped'?'Workbook mapped centres':'Recorded locations'}`;
-const notes={leads:'One count per distinct Lead Number, grouped by sport and centre. Excel row counts may include repeated Lead Numbers.',overview:'Measures can overlap. Expand a sport to inspect its centres.',calls:'Counts are leads by latest call outcome, not the number of calls.',interest:'Only leads whose recorded Lead Outcome is Connected are included.',trials:'Only leads with a recorded or workbook-derived trial status are included.',registrations:params.trial_done_only?'Only completed-trial leads with a recorded registration status are included.':'Only leads with a recorded registration status are included.'};$('flowStatus').textContent=(workbook?'Counts the workbook’s saved Unique Leads rows by sport and mapped centre.':params.source==='leadsquared'?'Counts distinct Prospect IDs by the raw LeadSquared Sport field.':notes[params.report])+(params.centre_basis==='mapped'?` ${data.unmapped_centres.toLocaleString()} leads have no matching centre mapping.`:'')+(data.undated?` ${data.undated.toLocaleString()} selected leads have no ${data.date_label} date.`:'');$('flowEmpty').hidden=data.report_count>0;$('flowTable').hidden=data.report_count===0;if (params.report === 'calls' || params.report === 'interest') {
-  const phoneSync = data.mapping_watermarks.phone_completed_at;
-  const lastPhoneSync = phoneSync ? new Date(phoneSync).toLocaleString('en-IN', {timeZone:'Asia/Kolkata'}) + ' IST' : 'unavailable';
-  const freshness = 'Last phone activity import: ' + lastPhoneSync + '. Lead sync runs separately.';
+const notes={leads:'One count per distinct Lead Number, grouped by sport and centre. Excel row counts may include repeated Lead Numbers.',overview:'Measures can overlap. Expand a sport to inspect its centres.',calls:'Counts are leads by latest call outcome, not the number of calls.',interest:'Only leads whose recorded Lead Outcome is Connected are included.',trials:'Only leads with a recorded or workbook-derived trial status are included.',registrations:params.trial_done_only?'Only completed-trial leads with a recorded registration status are included.':'Only leads with a recorded registration status are included.'};$('flowStatus').textContent=(workbook?'Counts the workbook’s saved Unique Leads rows by sport and mapped centre.':params.source==='leadsquared'?'Counts distinct Prospect IDs by the raw LeadSquared Sport field.':notes[params.report])+(params.centre_basis==='mapped'?` ${data.unmapped_centres.toLocaleString()} leads have no matching centre mapping.`:'')+(data.undated?` ${data.undated.toLocaleString()} selected leads have no ${data.date_label} date.`:'');$('flowEmpty').hidden=data.report_count>0;$('flowTable').hidden=data.report_count===0;if (params.report === 'calls' || params.report === 'interest' || params.report === 'trials') {
+  const activity = params.report === 'trials' ? 'trial' : 'phone';
+  const activitySync = data.mapping_watermarks[activity + '_completed_at'];
+  const lastActivitySync = activitySync ? new Date(activitySync).toLocaleString('en-IN', {timeZone:'Asia/Kolkata'}) + ' IST' : 'unavailable';
+  const freshness = 'Last ' + activity + ' activity import: ' + lastActivitySync + '. Lead sync runs separately.';
   $('flowStatus').textContent += ' ' + freshness;
   $('flowCoverage').textContent = freshness;
   paint();
