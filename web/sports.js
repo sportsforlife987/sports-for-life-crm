@@ -86,7 +86,6 @@ function presetDates(preset) {
     .toISOString().slice(0, 10);
   switch (preset) {
     case 'today': return [date(0, day), date(0, day)];
-    case 'tomorrow': return [date(0, day + 1), date(0, day + 1)];
     case 'yesterday': return [date(0, day - 1), date(0, day - 1)];
     case '7': return [date(0, day - 6), date(0, day)];
     case '30': return [date(0, day - 29), date(0, day)];
