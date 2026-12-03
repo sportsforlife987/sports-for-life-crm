@@ -475,21 +475,17 @@ async function load({background = false} = {}) {
     const fetchReport = async filters => {
       const url = '/api/crm/sports-flow?' + new URLSearchParams(filters);
       let response = await fetch(url);
-      if (response.status >= 500) response = await fetch(url);
+      if (response.status >= 500) {
+        await new Promise(resolve => setTimeout(resolve, 750));
+        if (run !== generation) return null;
+        response = await fetch(url);
+      }
       const result = await response.json().catch(() => null);
       if (!response.ok || !result) {
         throw Error(typeof result?.detail === 'string' ? result.detail : 'The report could not be loaded. Use Refresh report to retry.');
       }
       return result;
     };
-    const activityRequests = modified ? modifiedActivityReports.map(async report => {
-      try {
-        const result = await fetchReport({...params, report: report.report, trial_done_only: false});
-        return {report, result};
-      } catch (error) {
-        return {report, error};
-      }
-    }) : [];
     const result = await fetchReport(params);
     if (run !== generation) return;
     data = result;
@@ -506,14 +502,18 @@ async function load({background = false} = {}) {
         ? result.report_count.toLocaleString('en-IN') + ' lead numbers · Phone Call Task Modified On Month'
         : 'No saved phone tasks match the selected dates.') + lastImport;
       if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
-      const activities = await Promise.all(activityRequests);
-      if (run !== generation) return;
-      for (const {report, result: activity, error} of activities) {
+      // Load these separately to avoid concurrent full scans of the same lead data.
+      for (const report of modifiedActivityReports) {
         const activityStatus = $(report.status);
-        if (error) {
+        let activity;
+        try {
+          activity = await fetchReport({...params, report: report.report, trial_done_only: false});
+        } catch (error) {
+          if (run !== generation) return;
           activityStatus.textContent = error.message;
           continue;
         }
+        if (run !== generation) return;
         paintMonthlyBreakdown($(report.table), activity['monthly_' + report.kind + '_outcomes']);
         const stamp = activity.mapping_watermarks[report.kind + '_completed_at'];
         const freshness = stamp
