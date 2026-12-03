@@ -35,7 +35,7 @@ buttons.append(save,cancel);form.append(label,input,buttons,error);open.hidden=t
 async function refreshSaved(){const run=++savedRequestVersion;const result=await savedRequest('/api/crm/sports-reports');if(run!==savedRequestVersion)return;saved=result.reports;renderSaved()}
 function openSaved(report){selectedId=report.id;
 const savedSettings = report.settings;
-reportView.value = savedSettings.report === 'leads' && savedSettings.source === 'leadsquared' && savedSettings.centre_basis === 'raw'
+reportView.value = savedSettings.report === 'leads' && savedSettings.source === 'leadsquared'
   ? (Object.keys(summaryLayout).find(view => summaryLayout[view] === savedSettings.layout) || '')
   : '';
 if (savedSettings.layout === 'status' && savedSettings.source === 'api' && savedSettings.centre_basis === 'raw' &&
@@ -283,7 +283,7 @@ function paintLeadSummary(result, view) {
   const dateVerb = basis === 'created' ? 'Created' : 'Modified';
   $('flowCreatedSummaryTitle').textContent = `Leads ${dateVerb} by ${byMonth ? 'Month' : 'Sport and Centre'}`;
   const range = start && start === end ? start : `${start || 'Earliest available'} to ${end || 'latest available'}`;
-  $('flowCreatedSummaryScope').textContent = `Raw LeadSquared Sport · ${range} · ${result.date_label} in IST`;
+  $('flowCreatedSummaryScope').textContent = `Unique Leads sports · ${range} · ${result.date_label} in IST`;
   wrap.hidden = !byMonth || !result.rows.length;
   centreReport.hidden = byMonth || !result.rows.length;
   status.textContent = result.rows.length ? '' : 'No leads match these filters.';
@@ -339,7 +339,7 @@ function showDateView(basis) {
   }
   if (modified) reportView.value = 'phone-outcomes';
   $('flowDateHint').textContent = modified
-    ? 'Dates filter Phone Call Task Modified On. Both dates are inclusive in IST.'
+    ? 'Dates use each activity’s date, or the lead’s Modified On date when the activity date is blank. Both dates are inclusive in IST.'
     : 'Presets apply immediately. Use Apply dates for a custom range. Dates are inclusive and in IST.';
   $('flowOpenFilters').hidden = modified;
   renderSaved();
@@ -458,7 +458,9 @@ async function load({background = false} = {}) {
     }
   }
   const params = background && data ? {...data.filters} : settings();
-  if (layout) Object.assign(params, {report: 'leads', layout, source: 'leadsquared', centre_basis: 'raw'});
+  if (layout) Object.assign(params, {
+    report: 'leads', layout, source: 'leadsquared', centre_basis: view === 'by-centre' ? 'mapped' : 'raw',
+  });
   if (outcomeReports[view]) Object.assign(params, {report: outcomeReports[view], layout: 'status'});
   if (view === 'registration-after-trial') params.trial_done_only = true;
   if (view === 'won-leads') Object.assign(params, {source: 'api', centre_basis: 'raw'});
@@ -498,9 +500,13 @@ async function load({background = false} = {}) {
       const lastImport = imported
         ? ' Last phone activity import: ' + new Date(imported).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
         : ' No completed phone activity import is recorded.';
+      const reportDates = result.mapping_watermarks.activity_dates_completed_at;
+      const dateImport = reportDates
+        ? ' Activity dates last synced: ' + new Date(reportDates).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
+        : '';
       status.textContent = (result.report_count
         ? result.report_count.toLocaleString('en-IN') + ' lead numbers · Phone Call Task Modified On Month'
-        : 'No saved phone tasks match the selected dates.') + lastImport;
+        : 'No leads match the selected dates.') + lastImport + dateImport;
       if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
       // Load these separately to avoid concurrent full scans of the same lead data.
       for (const report of modifiedActivityReports) {
@@ -532,7 +538,7 @@ async function load({background = false} = {}) {
     }
     for(const [id,key]of [['flowLeads','leads'],['flowConnected','connected'],['flowTrials','trials_done'],['flowRegistered','registrations_done']])$(id).textContent=(data.summary[key]||0).toLocaleString();$('flowReportTitle').textContent=view==='registration-after-trial'?'Registration after trial':names[params.report];const workbook=params.source==='workbook';const description=workbook?'Master CRM workbook rows':(params.source==='api'||params.source==='leadsquared')?'API leads':params.source==='manual'?'manual records':'API and manual records';$('flowScope').textContent=`${data.report_count.toLocaleString()} ${workbook?"":"unique "}${description} · ${params.start||'Earliest available'} to ${params.end||'latest available'} · ${data.date_label} in IST · ${params.centre_basis==='mapped'?'Workbook mapped centres':'Recorded locations'}`;
 const notes={leads:'One count per distinct Lead Number, grouped by sport and centre. Excel row counts may include repeated Lead Numbers.',overview:'Measures can overlap. Expand a sport to inspect its centres.',calls:'Counts lead numbers by latest saved phone call outcome.',interest:'Only leads whose recorded Lead Outcome is Connected are included.',trials:'Only leads with a recorded or workbook-derived trial status are included.',won:'Counts each lead whose latest saved LeadSquared opportunity status is Won.',registrations:params.trial_done_only?'Only completed-trial leads with a recorded registration status are included.':'Only leads with a recorded registration status are included.'};$('flowStatus').textContent=(workbook?'Counts the workbook’s saved Unique Leads rows by sport and mapped centre.':params.source==='leadsquared'?'Counts distinct Prospect IDs by the raw LeadSquared Sport field.':notes[params.report])+(params.centre_basis==='mapped'?` ${data.unmapped_centres.toLocaleString()} leads have no matching centre mapping.`:'')+(data.undated?` ${data.undated.toLocaleString()} selected leads have no ${data.date_label} date.`:'');$('flowEmpty').hidden=data.report_count>0;$('flowTable').hidden=data.report_count===0;if (params.report === 'won') {
-  const stamp = data.mapping_watermarks.enrichment_completed_at;
+  const stamp = data.mapping_watermarks.opportunity_completed_at || data.mapping_watermarks.enrichment_completed_at;
   const freshness = stamp
     ? 'Last opportunity import: ' + new Date(stamp).toLocaleString('en-IN', {timeZone:'Asia/Kolkata'}) + ' IST.'
     : 'No completed opportunity import is recorded.';

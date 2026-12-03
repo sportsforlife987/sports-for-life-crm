@@ -170,7 +170,7 @@ def run_hosted_lead_sync(*, manual=False):
             result = live_crm.hosted_step(keys, fetch_page, normalize_leads, force=manual)
             if result['state'] == 'complete':
                 print('Hosted LeadSquared sync complete.', flush=True)
-                activity_sync = {kind: 'pending' for kind in live_crm.HOSTED_ACTIVITIES}
+                activity_sync = {kind: 'pending' for kind in live_crm.HOSTED_ACTIVITY_FEEDS}
                 while time.monotonic() + 10 < deadline and 'pending' in activity_sync.values():
                     for kind, state in activity_sync.items():
                         if state != 'pending' or time.monotonic() + 10 >= deadline:

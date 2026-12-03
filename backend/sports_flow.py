@@ -51,7 +51,7 @@ def workbook_records(first, last):
         return records
 
 
-def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportunity_status=False, phone_task_modified=False, monthly_activity=None):
+def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportunity_status=False, workbook_rules=False, date_activity=None):
     live_crm.initialize()
     with live_crm.connect(snapshot=True) as con:
         con.execute('BEGIN')
@@ -62,8 +62,7 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
         else:
             query = 'SELECT c.lead_key,c.trial_done,r.created,r.modified,r.payload'
             tables_sql = ' FROM current c JOIN raw r ON r.id=c.raw_id LEFT JOIN api_records a ON a.lead_key=c.lead_key'
-        phone_join = 'JOIN' if phone_task_modified else 'LEFT JOIN'
-        tables_sql += f' {phone_join} phone_latest p ON p.prospect_id={prospect}'
+        tables_sql += f' LEFT JOIN phone_latest p ON p.prospect_id={prospect}'
         query += ', p.payload AS phone_payload'
         for kind in ('trial', 'registration'):
             query += f', {kind}.payload AS {kind}_payload'
@@ -71,9 +70,16 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
         if use_workbook_sport:
             query += """, CASE WHEN a.lead_key IS NULL THEN json_extract(r.payload,'$."Sports"')
                                ELSE json_extract(p.payload,'$."Sports"') END AS activity_sport"""
-        if phone_task_modified:
-            query += ', p.rank AS task_rank'
-        if monthly_activity == 'trial':
+        if date_activity:
+            alias, event = {'phone': ('p', 200), 'trial': ('trial', 202),
+                            'registration': ('registration', 201)}[date_activity]
+            con.create_function('selected_activity_id', 1, lambda rank: str(rank or '').rsplit('|', 1)[-1])
+            query += ', d.activity_date AS matched_activity_date'
+            tables_sql += f'''
+                LEFT JOIN activity_dates d ON d.activity_id=selected_activity_id({alias}.rank)
+                AND d.prospect_id={prospect} AND d.event={event}
+            '''
+        if workbook_rules:
             query += ', completed_trial.prospect_id AS completed_trial_history'
             tables_sql += f"""
                 LEFT JOIN (
@@ -81,7 +87,7 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
                     WHERE json_extract(payload,'$."Trail Status"')='Trail Done'
                 ) completed_trial ON completed_trial.prospect_id={prospect}
             """
-        if monthly_activity:
+        if workbook_rules:
             query += ', o.status AS opportunity_status'
             tables_sql += f' LEFT JOIN opportunity_latest o ON o.prospect_id={prospect}'
         if opportunity_status:
@@ -100,7 +106,7 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
         if centre_basis == 'mapped' and not report_locations:
             raise ValueError('Workbook centre mapping is unavailable. Choose recorded locations.')
         completed = con.execute("SELECT value FROM sync_meta WHERE key='completed_at'").fetchone()
-        watermarks = {r[0]: r[1] for r in con.execute("SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','trial_completed_at','registration_completed_at','payment_completed_at','enrichment_completed_at')")}
+        watermarks = {r[0]: r[1] for r in con.execute("SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','trial_completed_at','registration_completed_at','payment_completed_at','enrichment_completed_at','activity_dates_completed_at','opportunity_completed_at')")}
     return records, locations, report_locations, reference_centres, completed, watermarks
 
 
@@ -127,8 +133,11 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         raise ValueError('Start date must be on or before end date.')
     activity_field = ACTIVITY_DATE_FIELDS.get(report) if basis == 'modified' else None
     date_label = 'Created On' if basis == 'created' else DATE_LABELS.get(activity_field, 'Modified On')
-    phone_task_modified = basis == 'modified' and report == 'calls'
-    monthly_phone = phone_task_modified and layout == 'month_status'
+    date_activity = {'calls': 'phone', 'interest': 'phone', 'trials': 'trial',
+                     'registrations': 'registration'}.get(report) if basis == 'modified' else None
+    monthly_phone = date_activity == 'phone' and report == 'calls' and layout == 'month_status'
+    workbook_rules = leadsquared or (source == 'api' and report in ('calls', 'interest', 'trials', 'registrations')
+                                     and (basis == 'created' or layout == 'month_status'))
     monthly_activity = None
     if (basis, layout) == ('modified', 'month_status'):
         monthly_activity = {'trials': 'trial', 'registrations': 'registration'}.get(report)
@@ -140,7 +149,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     else:
         records, locations, report_locations, reference_centres, completed, watermarks = live_records(
             centre_basis, use_workbook_sport, leadsquared, opportunity_status=report == 'won',
-            phone_task_modified=phone_task_modified, monthly_activity=monthly_activity)
+            workbook_rules=workbook_rules, date_activity=date_activity)
     groups = defaultdict(Counter)
     children = defaultdict(lambda: defaultdict(Counter))
     totals = Counter()
@@ -171,16 +180,11 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         else:
             stamp = record[basis] or ''
         row = record['workbook_row'] if workbook else None
-        if phone_task_modified:
-            # Task ranks are stored as CreatedOn|ModifiedOn|ActivityID.
-            rank = record['task_rank'] or ''
-            task_modified = rank.partition('|')[2].partition('|')[0]
-            stamp = live_crm.api_date(task_modified)
-            if not stamp:
-                continue
-        elif activity_field:
+        if activity_field:
             row = json.loads(record['payload'])
-            activity_date = row.get(activity_field)
+            activity_date = record['matched_activity_date']
+            if activity_date is None:
+                activity_date = row.get(activity_field)
             if label(activity_date, '') and isinstance(activity_date, (int, float)):
                 activity_date = crm_store.clean_value(activity_field, activity_date)
             activity_date = label(activity_date, '')
@@ -199,24 +203,21 @@ def pivot(report='overview', layout='status', basis='created', source='all',
                     projection = record[f'{kind}_payload']
                     if projection:
                         row.update(json.loads(projection))
-                if monthly_activity and record['opportunity_status']:
+                if workbook_rules and record['opportunity_status']:
                     row['Status8'] = record['opportunity_status']
-            if leadsquared:
-                row_sport = str(api.get('mx_Sport') or '').strip() or '[No Value]'
+            if not manual:
+                trial_done = record['trial_done']
+                if workbook_rules:
+                    trial_done = trial_done or record['completed_trial_history']
+                row = crm_store.unique_row(
+                    row, trial_done, locations, opportunity_overrides=workbook_rules)
+            if use_workbook_sport:
+                activity_sport = row.get('Sports') if manual else record['activity_sport']
+                row_sport = label(crm_store.workbook_sport(activity_sport, row.get('Source Campaign'),
+                                                          row.get('Sport')), 'Unclassified sport')
             else:
-                if not manual:
-                    trial_done = record['trial_done']
-                    if monthly_activity == 'trial':
-                        trial_done = trial_done or record['completed_trial_history']
-                    row = crm_store.unique_row(
-                        row, trial_done, locations, opportunity_overrides=bool(monthly_activity))
-                if use_workbook_sport:
-                    activity_sport = row.get('Sports') if manual else record['activity_sport']
-                    row_sport = label(crm_store.workbook_sport(activity_sport, row.get('Source Campaign'),
-                                                              row.get('Sport')), 'Unclassified sport')
-                else:
-                    row_sport = label(row.get('Sports'), '') or label(row.get('Sport'), 'Unclassified sport')
-                row_sport = SPORT_NAMES.get(row_sport.casefold(), row_sport)
+                row_sport = label(row.get('Sports'), '') or label(row.get('Sport'), 'Unclassified sport')
+            row_sport = SPORT_NAMES.get(row_sport.casefold(), row_sport)
             row_centre = (label(row.get('Location'), '') or label(row.get('Location9'), '')
                           or label(row.get('Training Centre'), 'Unclassified centre'))
             if centre_basis == 'mapped':
@@ -241,8 +242,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         summary['manual'] += manual
         month = stamp[:7] if stamp else 'Undated'
         if include_monthly_breakdowns and label(row.get('Lead Number') or api.get('ProspectAutoId'), ''):
-            sport_name = label(crm_store.workbook_sport(row.get('Sports'), row.get('Source Campaign'),
-                                                       row.get('Sport')), '(blank)')
+            sport_name = row_sport
             monthly_outcomes[sport_name][month, call] += 1
             outcome_totals[month, call] += 1
             if call == 'Connected':
@@ -293,7 +293,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         if report in ('calls', 'interest', 'trials', 'won') or (report == 'registrations' and trial_done_only):
             ordered_statuses = preferred + sorted(statuses - set(preferred))
         labels = {
-            'calls': {'Not recorded': '(blank)' if phone_task_modified else 'No call outcome recorded'},
+            'calls': {'Not recorded': '(blank)' if date_activity == 'phone' else 'No call outcome recorded'},
             'interest': {'Not recorded': 'No connected outcome recorded'},
             'trials': {'Trail Done': 'Trial Done', 'Trail Rescheduled': 'Trial Rescheduled'},
         }.get(report, {})

@@ -66,7 +66,7 @@ class SportsFlowTests(unittest.TestCase):
         self.assertTrue(any(c['group']=='Undated' for c in data['columns']))
         self.assertEqual(data['totals']['total'],4)
 
-    def test_modified_phone_report_uses_task_modified_timestamp(self):
+    def test_modified_phone_report_uses_activity_date_then_lead_modified_date(self):
         with live_crm.connect() as con:
             raw_id, payload = con.execute(
                 "SELECT r.id,r.payload FROM current c JOIN raw r ON r.id=c.raw_id WHERE c.lead_key='1'"
@@ -78,20 +78,26 @@ class SportsFlowTests(unittest.TestCase):
             con.execute('INSERT INTO api_records VALUES(?,?,?)', ('1', '', '{"ProspectID":"P1"}'))
             con.execute('INSERT INTO phone_latest VALUES(?,?,?)',
                         ('p1', '2026-03-01T10:00:00Z|2026-07-12T10:00:00Z|call-1', '{}'))
+            con.execute('INSERT INTO activity_dates VALUES(?,?,?,?)',
+                        ('call-1', 'p1', 200, '2026-04-20T10:00:00'))
             con.execute('INSERT INTO trial_latest VALUES(?,?,?)',
                         ('p1', '2026-02-01T10:00:00Z|2026-08-12T10:00:00Z|trial-1', '{"Trail Status":"Trail Done"}'))
         modified_trials = self.api_pivot(report='trials', layout='month_status', basis='modified')
         self.assertEqual(modified_trials['monthly_trial_outcomes']['months'], ['2026-05', '2026-11'])
         self.assertEqual(modified_trials['monthly_trial_outcomes']['totals']['total'], 2)
-        for report, month in [('calls', '07'), ('interest', '04'), ('trials', '05'), ('registrations', '06')]:
+        for report, month in [('calls', '04'), ('interest', '04'), ('trials', '05'), ('registrations', '06')]:
             with self.subTest(report=report):
                 data = self.api_pivot(report=report, layout='month', basis='modified',
                                       start=f'2026-{month}-01', end=f'2026-{month}-28')
                 self.assertEqual(data['report_count'], 1)
                 self.assertEqual(data['columns'][0]['key'], f'2026-{month}')
         self.assertEqual(self.api_pivot(report='calls', basis='modified', start='2026-11-10',
-                                        end='2026-11-10')['report_count'], 0)
-        self.assertEqual(self.api_pivot(report='calls', basis='modified')['report_count'], 1)
+                                        end='2026-11-10')['report_count'], 3)
+        self.assertEqual(self.api_pivot(report='calls', basis='modified')['report_count'], 4)
+        explicit = self.api_pivot(report='calls', basis='modified', layout='month_status',
+                                  start='2026-04-20', end='2026-04-20')
+        self.assertEqual(explicit['monthly_phone_outcomes']['totals']['total'], 1)
+        self.assertEqual(explicit['monthly_phone_connected']['totals']['total'], 1)
         self.assertEqual(self.api_pivot(report='interest', basis='modified', start='2026-11-10',
                                         end='2026-11-10')['report_count'], 1)
 

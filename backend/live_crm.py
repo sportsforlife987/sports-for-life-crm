@@ -605,22 +605,30 @@ HOSTED_ACTIVITIES = {
 }
 
 
+HOSTED_ACTIVITY_FEEDS = ('activity_dates', 'opportunity', *HOSTED_ACTIVITIES)
+
+
 def hosted_activity_step(keys, call, kind):
     """Refresh one page and commit the activity records with their resume cursor."""
-    event, mapping, date_fields = HOSTED_ACTIVITIES[kind]
+    is_dates = kind == 'activity_dates'
+    is_opportunity = kind == 'opportunity'
+    event, mapping, date_fields = HOSTED_ACTIVITIES.get(kind, (12000 if is_opportunity else 299, {}, set()))
     completed_key = f'{kind}_completed_at'
     cursor_key = f'hosted_{kind}_cursor'
     with connect() as con:
         if not con.execute('SELECT pg_try_advisory_xact_lock(1936092236, ?)', (event,)).fetchone()[0]:
             return None
         saved = {row[0]: row[1] for row in con.execute(
-            "SELECT key,value FROM sync_meta WHERE key IN (?,?)", (completed_key, cursor_key)
+            "SELECT key,value FROM sync_meta WHERE key IN (?,?,?)",
+            (completed_key, cursor_key, 'enrichment_completed_at')
         )}
         now = datetime.now(timezone.utc)
         if saved.get(cursor_key):
             cursor = json.loads(saved[cursor_key])
         else:
             completed = saved.get(completed_key)
+            if is_opportunity and not completed:
+                completed = saved.get('enrichment_completed_at')
             previous = datetime.fromisoformat(completed).astimezone(timezone.utc) if completed else None
             if previous and now - previous < timedelta(seconds=60):
                 return True
@@ -630,19 +638,25 @@ def hosted_activity_step(keys, call, kind):
         if page > 10000:
             raise ValueError(f'{kind} activity page limit reached.')
         page_size = 500
-        response = call(keys, 'ProspectActivity.svc/CustomActivity/RetrieveByActivityEvent', {
-            'Parameter': {
-                'FromDate': datetime.fromisoformat(cursor['start']).strftime('%Y-%m-%d %H:%M:%S'),
-                'ToDate': datetime.fromisoformat(cursor['end']).strftime('%Y-%m-%d %H:%M:%S'),
-                'ActivityEvent': event, 'RemoveEmptyValue': False,
-            },
-            'Paging': {'PageIndex': page, 'PageSize': page_size},
-            'Sorting': {'ColumnName': 'ModifiedOn', 'Direction': 0},
-        })
+        parameters = {
+            'FromDate': datetime.fromisoformat(cursor['start']).strftime('%Y-%m-%d %H:%M:%S'),
+            'ToDate': datetime.fromisoformat(cursor['end']).strftime('%Y-%m-%d %H:%M:%S'),
+        }
+        paging = {'PageIndex': page, 'PageSize': page_size}
+        if is_dates:
+            parameters['ActivityEvents'] = [200, 201, 202, 207]
+            response = call(keys, 'ProspectActivity.svc/RetrieveActivityChange',
+                            {'Parameter': parameters, 'Paging': paging})
+        else:
+            parameters.update(ActivityEvent=event, RemoveEmptyValue=False)
+            response = call(keys, 'ProspectActivity.svc/CustomActivity/RetrieveByActivityEvent', {
+                'Parameter': parameters, 'Paging': paging,
+                'Sorting': {'ColumnName': 'ModifiedOn', 'Direction': 0},
+            })
         if not isinstance(response, dict):
             raise ValueError('Unexpected hosted activity response.')
         total = response.get('RecordCount')
-        activities = response.get('List')
+        activities = response.get('Activities' if is_dates else 'List')
         if activities is None and type(total) is int and total == 0:
             activities = []
         if not isinstance(activities, list):
@@ -652,6 +666,21 @@ def hosted_activity_step(keys, call, kind):
         rows = []
         trial_rows = []
         for activity in activities:
+            if is_dates:
+                source = activity.get('Activity') or {}
+                activity_id = source.get('ProspectActivityId')
+                prospect = source.get('RelatedProspectId')
+                activity_event = str(source.get('ActivityEvent', ''))
+                if not activity_id or not prospect or activity_event not in ('200', '201', '202', '207') or 'ActivityDate' not in source:
+                    raise ValueError('Activity-date response is missing its identity or explicit date.')
+                stamp = api_date(source['ActivityDate'])
+                if source['ActivityDate'] and not stamp:
+                    raise ValueError('Invalid explicit activity date.')
+                rows.append((activity_id, str(prospect).casefold(), int(activity_event), stamp))
+                continue
+            if is_opportunity:
+                rows.append(crm_enrichment.opportunity_record(activity))
+                continue
             prospect = activity.get('RelatedProspectId')
             activity_id = activity.get('ProspectActivityId')
             created = activity.get('CreatedOn')
@@ -670,7 +699,19 @@ def hosted_activity_step(keys, call, kind):
                 'INSERT INTO trial_records VALUES(?,?,?,?) ON CONFLICT(activity_id) DO UPDATE '
                 'SET prospect_id=excluded.prospect_id,rank=excluded.rank,payload=excluded.payload '
                 'WHERE excluded.rank>=trial_records.rank', trial_rows)
-        if rows:
+        if rows and is_dates:
+            con.executemany('INSERT OR REPLACE INTO activity_dates VALUES(?,?,?,?)', rows)
+        elif rows and is_opportunity:
+            con.executemany(
+                'INSERT INTO opportunity_records VALUES(?,?,?,?) ON CONFLICT(activity_id) DO UPDATE '
+                'SET prospect_id=excluded.prospect_id,rank=excluded.rank,status=excluded.status '
+                'WHERE excluded.rank>=opportunity_records.rank', rows)
+            con.executemany(
+                'INSERT INTO opportunity_latest VALUES(?,?,?,?) ON CONFLICT(prospect_id) DO UPDATE '
+                'SET activity_id=excluded.activity_id,rank=excluded.rank,status=excluded.status '
+                'WHERE excluded.rank>=opportunity_latest.rank',
+                sorted((prospect, activity_id, rank, status) for activity_id, prospect, rank, status in rows))
+        elif rows:
             table = f'{kind}_latest'
             con.executemany(
                 f'INSERT INTO {table} VALUES(?,?,?) ON CONFLICT(prospect_id) DO UPDATE '

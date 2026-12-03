@@ -86,6 +86,33 @@ class LiveCRMTests(unittest.TestCase):
         self.assertEqual(live_crm.STATE['state'],'complete')
         self.assertIsNotNone(live_crm.metadata_value('lead_sync_completed_at'))
 
+    def test_hosted_date_and_opportunity_feeds_refresh_workbook_inputs(self):
+        original_connect = live_crm.connect
+
+        @contextmanager
+        def locked_connection():
+            with original_connect() as con:
+                con.create_function('pg_try_advisory_xact_lock', 2, lambda *_: True)
+                yield con
+
+        def remote(keys, endpoint, payload):
+            if endpoint.endswith('/RetrieveActivityChange'):
+                return {'RecordCount': 1, 'Activities': [{'Activity': {
+                    'ActivityEvent': 200, 'RelatedProspectId': 'P1', 'ProspectActivityId': 'call-1',
+                    'ActivityDate': '2026-12-01 22:00:00',
+                }}]}
+            return {'RecordCount': 1, 'List': [{
+                'ActivityEvent': 12000, 'RelatedProspectId': 'P1', 'ProspectActivityId': 'opp-1',
+                'CreatedOn': '2026-11-01 09:30:00', 'ModifiedOn': '2026-12-02 09:30:00', 'Status': 'Won',
+            }]}
+
+        with patch.object(live_crm, 'connect', locked_connection):
+            self.assertTrue(live_crm.hosted_activity_step(('fake', 'fake'), remote, 'activity_dates'))
+            self.assertTrue(live_crm.hosted_activity_step(('fake', 'fake'), remote, 'opportunity'))
+        with original_connect() as con:
+            self.assertEqual(con.execute("SELECT activity_date FROM activity_dates WHERE activity_id='call-1'").fetchone()[0], '2026-12-02T03:30:00')
+            self.assertEqual(con.execute("SELECT status FROM opportunity_latest WHERE prospect_id='p1'").fetchone()[0], 'Won')
+
     def test_empty_activity_null_list_requires_explicit_zero_count(self):
         live_crm.initialize();live_crm.STOP.clear()
         def remote_for(response):
