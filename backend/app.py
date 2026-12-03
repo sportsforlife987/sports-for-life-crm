@@ -170,7 +170,17 @@ def run_hosted_lead_sync(*, manual=False):
             result = live_crm.hosted_step(keys, fetch_page, normalize_leads, force=manual)
             if result['state'] == 'complete':
                 print('Hosted LeadSquared sync complete.', flush=True)
-                return result
+                try:
+                    while time.monotonic() + 10 < deadline:
+                        phone_complete = live_crm.hosted_phone_step(keys, fetch_page)
+                        if phone_complete is None:
+                            break
+                        if phone_complete:
+                            return {**result, 'phone_sync': 'complete'}
+                    return {**result, 'phone_sync': 'pending'}
+                except (Error, ValueError, HTTPException) as error:
+                    print(f'Hosted phone activity sync will retry ({type(error).__name__}).', flush=True)
+                    return {**result, 'phone_sync': 'retry_pending'}
             delay = result['retry_seconds']
             if delay > 2 or time.monotonic() + delay + 10 >= deadline:
                 print('Hosted LeadSquared sync will resume from the saved cursor.', flush=True)

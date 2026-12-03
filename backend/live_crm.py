@@ -597,6 +597,75 @@ def hosted_step(keys, call, normalize, *, force=False):
         return {'state': 'running', 'message': f'Refreshing LeadSquared · page {page} saved.', 'retry_seconds': 2}
 
 
+def hosted_phone_step(keys, call):
+    """Refresh one page of phone tasks and advance the durable cursor on commit."""
+    with connect() as con:
+        if not con.execute('SELECT pg_try_advisory_xact_lock(1936092236, 7)').fetchone()[0]:
+            return None
+        saved = {row[0]: row[1] for row in con.execute(
+            "SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','hosted_phone_cursor')"
+        )}
+        now = datetime.now(timezone.utc)
+        if saved.get('hosted_phone_cursor'):
+            cursor = json.loads(saved['hosted_phone_cursor'])
+        else:
+            completed = saved.get('phone_completed_at')
+            previous = datetime.fromisoformat(completed).astimezone(timezone.utc) if completed else None
+            if previous and now - previous < timedelta(seconds=60):
+                return True
+            since = previous - timedelta(days=1) if previous else datetime(1900, 1, 1, tzinfo=timezone.utc)
+            cursor = {'start': since.isoformat(), 'end': now.isoformat(), 'page': 1}
+        page = cursor['page']
+        if page > 10000:
+            raise ValueError('Phone activity page limit reached.')
+        page_size = 500
+        response = call(keys, 'ProspectActivity.svc/CustomActivity/RetrieveByActivityEvent', {
+            'Parameter': {
+                'FromDate': datetime.fromisoformat(cursor['start']).strftime('%Y-%m-%d %H:%M:%S'),
+                'ToDate': datetime.fromisoformat(cursor['end']).strftime('%Y-%m-%d %H:%M:%S'),
+                'ActivityEvent': 200, 'RemoveEmptyValue': False,
+            },
+            'Paging': {'PageIndex': page, 'PageSize': page_size},
+            'Sorting': {'ColumnName': 'ModifiedOn', 'Direction': 0},
+        })
+        if not isinstance(response, dict):
+            raise ValueError('Unexpected phone activity response.')
+        total = response.get('RecordCount')
+        activities = response.get('List')
+        if activities is None and type(total) is int and total == 0:
+            activities = []
+        if not isinstance(activities, list):
+            raise ValueError('Unexpected phone activity page.')
+        if type(total) is int and len(activities) < page_size and (page - 1) * page_size + len(activities) < total:
+            raise ValueError('Incomplete phone activity page.')
+        rows = []
+        mapping = {**PHONE_MAP, 'Sports': PHONE_SPORT_FIELD}
+        for activity in activities:
+            prospect = activity.get('RelatedProspectId')
+            activity_id = activity.get('ProspectActivityId')
+            created = activity.get('CreatedOn')
+            modified = activity.get('ModifiedOn') or created
+            if str(activity.get('ActivityEvent')) != '200' or not all((prospect, activity_id, created, modified)):
+                raise ValueError('Phone activity is missing its identity or timestamps.')
+            rank = '|'.join(map(str, (created, modified, activity_id)))
+            projection = {field: activity_value(field, activity.get(schema), {'Lead Follow Up Date Time'})
+                          for field, schema in mapping.items()}
+            rows.append((str(prospect).casefold(), rank, json.dumps(projection, ensure_ascii=False)))
+        if rows:
+            con.executemany(
+                'INSERT INTO phone_latest VALUES(?,?,?) ON CONFLICT(prospect_id) DO UPDATE '
+                'SET rank=excluded.rank,payload=excluded.payload WHERE excluded.rank>=phone_latest.rank',
+                rows,
+            )
+        if len(activities) < page_size or (type(total) is int and page * page_size >= total):
+            con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('phone_completed_at', cursor['end']))
+            con.execute('DELETE FROM sync_meta WHERE key=?', ('hosted_phone_cursor',))
+            return True
+        cursor['page'] += 1
+        con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('hosted_phone_cursor', json.dumps(cursor)))
+        return False
+
+
 def start(keys, call, normalize):
     initialize()
     if not LOCK.acquire(blocking=False):

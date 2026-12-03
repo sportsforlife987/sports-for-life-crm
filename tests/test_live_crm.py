@@ -45,6 +45,36 @@ class LiveCRMTests(unittest.TestCase):
         with original_connect() as con:
             self.assertEqual(con.execute('SELECT count(*) FROM api_records').fetchone()[0], 3)
 
+    def test_hosted_phone_sync_updates_tasks_only_after_valid_response(self):
+        original_connect = live_crm.connect
+
+        @contextmanager
+        def locked_connection():
+            with original_connect() as con:
+                con.create_function('pg_try_advisory_xact_lock', 2, lambda *_: True)
+                yield con
+
+        activity = {
+            'ActivityEvent': 200, 'RelatedProspectId': 'P1', 'ProspectActivityId': 'call-1',
+            'CreatedOn': '2026-11-01 09:30:00', 'ModifiedOn': '2026-12-02 09:30:00',
+            'mx_Custom_18': 'Connected',
+        }
+
+        def remote(response):
+            return lambda *_: response
+
+        with patch.object(live_crm, 'connect', locked_connection):
+            with self.assertRaises(ValueError):
+                live_crm.hosted_phone_step(('fake', 'fake'), remote({'RecordCount': 1, 'List': []}))
+            self.assertIsNone(live_crm.metadata_value('phone_completed_at'))
+            self.assertTrue(live_crm.hosted_phone_step(
+                ('fake', 'fake'), remote({'RecordCount': 1, 'List': [activity]})))
+        with original_connect() as con:
+            row = con.execute("SELECT rank,payload FROM phone_latest WHERE prospect_id='p1'").fetchone()
+        self.assertEqual(row['rank'].split('|')[1], activity['ModifiedOn'])
+        self.assertEqual(json.loads(row['payload'])['Lead Outcome'], 'Connected')
+        self.assertIsNotNone(live_crm.metadata_value('phone_completed_at'))
+
     def test_core_sync_does_not_call_activity_endpoints(self):
         live_crm.initialize();live_crm.STOP.clear()
         endpoints=[]

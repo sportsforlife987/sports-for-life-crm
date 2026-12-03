@@ -58,10 +58,11 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
         query = 'SELECT c.lead_key,c.trial_done,r.created,r.modified,r.payload'
         tables_sql = ' FROM current c JOIN raw r ON r.id=c.raw_id'
         if leadsquared:
-            query = """SELECT a.lead_key, c.trial_done, r.payload, a.payload AS api_payload
+            query = """SELECT a.lead_key, c.trial_done, r.payload, a.payload AS api_payload, p.payload AS phone_payload
                        FROM api_records a
                        LEFT JOIN current c ON c.lead_key=a.lead_key
-                       LEFT JOIN raw r ON r.id=c.raw_id"""
+                       LEFT JOIN raw r ON r.id=c.raw_id
+                       LEFT JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))"""
             tables_sql = " ORDER BY a.lead_key"
         elif use_workbook_sport:
             query += """, CASE WHEN a.lead_key IS NULL THEN json_extract(r.payload,'$."Sports"')
@@ -71,7 +72,7 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
                 LEFT JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
             """
         elif phone_task_modified:
-            query += ', p.rank AS phone_task_rank'
+            query += ', p.rank AS phone_task_rank, p.payload AS phone_payload'
             tables_sql += '''
                 JOIN api_records a ON a.lead_key=c.lead_key
                 JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
@@ -184,9 +185,13 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         else:
             if leadsquared:
                 row = json.loads(record['payload']) if record['payload'] else live_crm.map_row(api)
+                if record['phone_payload']:
+                    row.update(json.loads(record['phone_payload']))
                 row_sport = str(api.get('mx_Sport') or '').strip() or '[No Value]'
             else:
                 row = json.loads(record['payload'])
+                if phone_task_modified:
+                    row.update(json.loads(record['phone_payload']))
                 if not manual:
                     row = crm_store.unique_row(row, record['trial_done'], locations, opportunity_overrides=False)
                 if use_workbook_sport:
