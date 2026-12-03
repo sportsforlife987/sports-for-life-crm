@@ -473,9 +473,13 @@ async function load({background = false} = {}) {
   content.setAttribute('aria-busy', 'true');
   try {
     const fetchReport = async filters => {
-      const response = await fetch('/api/crm/sports-flow?' + new URLSearchParams(filters));
-      const result = await response.json();
-      if (!response.ok) throw Error(typeof result.detail === 'string' ? result.detail : 'The report could not be loaded. Use Refresh report to retry.');
+      const url = '/api/crm/sports-flow?' + new URLSearchParams(filters);
+      let response = await fetch(url);
+      if (response.status >= 500) response = await fetch(url);
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result) {
+        throw Error(typeof result?.detail === 'string' ? result.detail : 'The report could not be loaded. Use Refresh report to retry.');
+      }
       return result;
     };
     const activityRequests = modified ? modifiedActivityReports.map(async report => {
