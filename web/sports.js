@@ -81,10 +81,8 @@ const datePreset = $('flowDatePreset');
 
 function syncDateInputs() {
   datePreset.value = 'custom';
-  const modified = $('flowBasis').value === 'modified';
-  dateFrom.type = dateThrough.type = modified ? 'month' : 'date';
-  dateFrom.value = modified ? $('flowStart').value.slice(0, 7) : $('flowStart').value;
-  dateThrough.value = modified ? $('flowEnd').value.slice(0, 7) : $('flowEnd').value;
+  dateFrom.value = $('flowStart').value;
+  dateThrough.value = $('flowEnd').value;
   dateThrough.setCustomValidity('');
 }
 
@@ -140,14 +138,8 @@ $('flowDateFilter').onsubmit = event => {
     dateThrough.reportValidity();
     return;
   }
-  const modified = $('flowBasis').value === 'modified';
-  $('flowStart').value = modified && dateFrom.value ? dateFrom.value + '-01' : dateFrom.value;
-  if (modified && dateThrough.value) {
-    const [year, month] = dateThrough.value.split('-').map(Number);
-    $('flowEnd').value = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
-  } else {
-    $('flowEnd').value = dateThrough.value;
-  }
+  $('flowStart').value = dateFrom.value;
+  $('flowEnd').value = dateThrough.value;
   applyDates();
 };
 $('flowResetDates').onclick = () => {
@@ -339,11 +331,6 @@ $('flowBack').onclick = () => {
 function showDateView(basis) {
   $('flowBasis').value = basis || 'created';
   syncDateInputs();
-  const modified = basis === 'modified';
-  datePreset.closest('label').hidden = modified;
-  $('flowDateFromLabel').textContent = modified ? 'From month' : 'From';
-  $('flowDateThroughLabel').textContent = modified ? 'Through month' : 'Through';
-  $('flowApplyDates').textContent = modified ? 'Apply months' : 'Apply dates';
   for (const option of reportView.options) {
     if (!option.value) continue;
     option.hidden = basis === 'modified' && option.value !== 'phone-outcomes';
@@ -354,7 +341,7 @@ function showDateView(basis) {
     $('flowCentreBasis').value = 'mapped';
   }
   $('flowDateHint').textContent = basis === 'modified'
-    ? 'Filter by Phone Call Task Modified On Month. Both selected months are included in IST.'
+    ? 'Filter by Phone Call Task Modified On. Both selected dates are included in IST.'
     : 'Presets apply immediately. Use Apply dates for a custom range. Dates are inclusive and in IST.';
   renderSaved();
   $('flowReportContent').hidden = !basis;
@@ -410,7 +397,7 @@ function controls(){
   if (workbook) $('flowCentreBasis').value = 'mapped';
   const overview=$('flowReport').value==='overview';$('flowLayout').querySelector('[value="month_status"]').disabled=overview;if(overview&&$('flowLayout').value==='month_status')$('flowLayout').value='month';$('flowTrialFilter').hidden=$('flowReport').value!=='registrations'||reportView.value==='registration-after-trial'}
 function paint(){if(!data)return;const totalColumn=!(['overview','leads'].includes(data.filters.report)&&data.filters.layout==='status');const grouped=data.columns.some(c=>c.group);const head=node('tr'),label=node('th',data.filters.basis==='modified'?'Sports / Location (Mapped)':'Sport / centre');label.scope='col';head.append(label);const sub=node('tr');if(grouped){label.rowSpan=2;for(const group of [...new Set(data.columns.map(c=>c.group))]){const th=node('th',month(group));th.colSpan=data.columns.filter(c=>c.group===group).length;th.scope='colgroup';head.append(th)}for(const col of data.columns){const th=node('th',col.label);th.scope='col';sub.append(th)}}else{for(const col of data.columns){const th=node('th',data.filters.layout==='month'?month(col.label):col.label);th.scope='col';head.append(th)}}if(totalColumn){const th=node('th','Grand total');th.scope='col';if(grouped)th.rowSpan=2;head.append(th)}const basisRow = node('tr');
-const basisLabel = node('th', data.date_label + (data.filters.basis === 'modified' || data.filters.layout !== 'status' ? ' Month' : ''));
+const basisLabel = node('th', data.date_label + (data.filters.layout !== 'status' ? ' Month' : ''));
 basisLabel.className = 'flowDateBand';
 basisLabel.dataset.basis = data.filters.basis;
 basisLabel.colSpan = data.columns.length + 1 + Number(totalColumn);
