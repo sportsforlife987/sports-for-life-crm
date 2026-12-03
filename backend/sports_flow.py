@@ -267,7 +267,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         if report in ('calls', 'interest', 'trials', 'won') or (report == 'registrations' and trial_done_only):
             ordered_statuses = preferred + sorted(statuses - set(preferred))
         labels = {
-            'calls': {'Not recorded': 'No call outcome recorded'},
+            'calls': {'Not recorded': '(blank)' if phone_task_modified else 'No call outcome recorded'},
             'interest': {'Not recorded': 'No connected outcome recorded'},
             'trials': {'Trail Done': 'Trial Done', 'Trail Rescheduled': 'Trial Rescheduled'},
         }.get(report, {})
