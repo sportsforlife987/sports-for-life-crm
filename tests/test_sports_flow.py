@@ -78,6 +78,11 @@ class SportsFlowTests(unittest.TestCase):
             con.execute('INSERT INTO api_records VALUES(?,?,?)', ('1', '', '{"ProspectID":"P1"}'))
             con.execute('INSERT INTO phone_latest VALUES(?,?,?)',
                         ('p1', '2026-03-01T10:00:00Z|2026-07-12T10:00:00Z|call-1', '{}'))
+            con.execute('INSERT INTO trial_latest VALUES(?,?,?)',
+                        ('p1', '2026-02-01T10:00:00Z|2026-08-12T10:00:00Z|trial-1', '{"Trail Status":"Trail Done"}'))
+        modified_trials = self.api_pivot(report='trials', layout='month_status', basis='modified')
+        self.assertEqual(modified_trials['monthly_trial_outcomes']['months'], ['2026-08'])
+        self.assertEqual(modified_trials['monthly_trial_outcomes']['totals']['total'], 1)
         for report, month in [('calls', '07'), ('interest', '04'), ('trials', '05'), ('registrations', '06')]:
             with self.subTest(report=report):
                 data = self.api_pivot(report=report, layout='month', basis='modified',

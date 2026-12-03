@@ -51,7 +51,7 @@ def workbook_records(first, last):
         return records
 
 
-def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportunity_status=False, phone_task_modified=False):
+def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportunity_status=False, phone_task_modified=False, trial_task_modified=False):
     live_crm.initialize()
     with live_crm.connect(snapshot=True) as con:
         con.execute('BEGIN')
@@ -72,7 +72,9 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
             query += """, CASE WHEN a.lead_key IS NULL THEN json_extract(r.payload,'$."Sports"')
                                ELSE json_extract(p.payload,'$."Sports"') END AS activity_sport"""
         if phone_task_modified:
-            query += ', p.rank AS phone_task_rank'
+            query += ', p.rank AS task_rank'
+        if trial_task_modified:
+            query += ', trial.rank AS task_rank'
         if opportunity_status:
             tables_sql += f" JOIN opportunity_latest o ON o.prospect_id={prospect} WHERE o.status='Won'"
         if leadsquared:
@@ -118,6 +120,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     date_label = 'Created On' if basis == 'created' else DATE_LABELS.get(activity_field, 'Modified On')
     phone_task_modified = basis == 'modified' and report == 'calls'
     monthly_phone = phone_task_modified and layout == 'month_status'
+    monthly_trial = (basis, report, layout) == ('modified', 'trials', 'month_status')
     use_workbook_sport = not (workbook or leadsquared) and (report, basis) == ('leads', 'created')
     if workbook:
         records = workbook_records(first, last)
@@ -126,7 +129,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     else:
         records, locations, report_locations, reference_centres, completed, watermarks = live_records(
             centre_basis, use_workbook_sport, leadsquared, opportunity_status=report == 'won',
-            phone_task_modified=phone_task_modified)
+            phone_task_modified=phone_task_modified, trial_task_modified=monthly_trial)
     groups = defaultdict(Counter)
     children = defaultdict(lambda: defaultdict(Counter))
     totals = Counter()
@@ -157,9 +160,10 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         else:
             stamp = record[basis] or ''
         row = record['workbook_row'] if workbook else None
-        if phone_task_modified:
-            # Phone activities are stored as CreatedOn|ModifiedOn|ActivityID.
-            task_modified = record['phone_task_rank'].partition('|')[2].partition('|')[0]
+        if phone_task_modified or monthly_trial:
+            # Task ranks are stored as CreatedOn|ModifiedOn|ActivityID.
+            rank = record['task_rank'] or ''
+            task_modified = rank.partition('|')[2].partition('|')[0]
             stamp = live_crm.api_date(task_modified)
             if not stamp:
                 continue
@@ -302,7 +306,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             'mapping_watermarks':watermarks, 'sync':dict(live_crm.STATE),
             'filters':{'report':report,'layout':layout,'basis':basis,'source':source,
                        'start':start,'end':end,'sport':sport,'centre':centre,'trial_done_only':trial_done_only,'centre_basis':centre_basis}}
-    if monthly_phone:
+    if monthly_phone or monthly_trial:
         width = len(ordered_statuses)
 
         def monthly_row(row):
@@ -310,12 +314,14 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             return {'name': row['name'], 'total': row['total'],
                     'values': [values[i:i + width] for i in range(0, len(values), width)]}
 
-        result['monthly_phone_outcomes'] = {
+        breakdown_key = 'monthly_phone_outcomes' if monthly_phone else 'monthly_trial_outcomes'
+        result[breakdown_key] = {
             'months': ordered_months,
             'outcomes': ['(blank)' if status == 'Not recorded' else status for status in ordered_statuses],
             'rows': [monthly_row(row) for row in rows],
             'totals': monthly_row(result['totals']),
         }
+    if monthly_phone:
         result['monthly_phone_connected'] = monthly_breakdown(
             ordered_months, monthly_connected, connected_totals, STATUS_ORDER['interest'])
     if include_monthly_breakdowns:

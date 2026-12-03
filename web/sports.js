@@ -430,6 +430,8 @@ async function load({background = false} = {}) {
     if (modified) {
       $('flowMonthlyPhone').hidden = true;
       $('flowMonthlyPhoneConnected').hidden = true;
+      $('flowMonthlyTrialStatus').hidden = true;
+      $('flowModifiedTrialStatus').textContent = 'Loading matching trials…';
     } else if (layout) {
       $('flowCreatedSummaryTitle').textContent = reportView.selectedOptions[0].textContent;
       $('flowCreatedSummaryScope').textContent = '';
@@ -463,9 +465,16 @@ async function load({background = false} = {}) {
   for (const id of ['flowExportExcel','flowExportCsv','flowSaveToggle','flowRefresh']) $(id).disabled = true;
   content.setAttribute('aria-busy', 'true');
   try {
-    const response = await fetch('/api/crm/sports-flow?' + new URLSearchParams(params));
-    const result = await response.json();
-    if (!response.ok) throw Error(typeof result.detail === 'string' ? result.detail : 'The report could not be loaded. Use Refresh report to retry.');
+    const fetchReport = async filters => {
+      const response = await fetch('/api/crm/sports-flow?' + new URLSearchParams(filters));
+      const result = await response.json();
+      if (!response.ok) throw Error(typeof result.detail === 'string' ? result.detail : 'The report could not be loaded. Use Refresh report to retry.');
+      return result;
+    };
+    const trialRequest = modified
+      ? fetchReport({...params, report: 'trials'}).then(result => ({result}), error => ({error}))
+      : null;
+    const result = await fetchReport(params);
     if (run !== generation) return;
     data = result;
     options('flowSport', data.sports, 'All sports');
@@ -481,6 +490,22 @@ async function load({background = false} = {}) {
         ? result.report_count.toLocaleString('en-IN') + ' lead numbers · Phone Call Task Modified On Month'
         : 'No saved phone tasks match the selected dates.') + lastImport;
       if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
+      const trial = await trialRequest;
+      if (run !== generation) return;
+      const trialStatus = $('flowModifiedTrialStatus');
+      if (trial.error) {
+        trialStatus.textContent = trial.error.message;
+      } else {
+        const trialResult = trial.result;
+        paintMonthlyBreakdown($('flowMonthlyTrialStatus'), trialResult.monthly_trial_outcomes);
+        const stamp = trialResult.mapping_watermarks.trial_completed_at;
+        const freshness = stamp
+          ? ' Last trial activity import: ' + new Date(stamp).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
+          : ' No completed trial activity import is recorded.';
+        trialStatus.textContent = (trialResult.report_count
+          ? trialResult.report_count.toLocaleString('en-IN') + ' lead numbers.'
+          : 'No saved trials match the selected dates.') + freshness;
+      }
       return;
     }
     if (layout) {
@@ -523,6 +548,7 @@ const synced=data.completed_at?new Date(data.completed_at).toLocaleString('en-IN
   } catch (error) {
     if (run !== generation) return;
     status.textContent = error.message;
+    if (modified && !background) $('flowModifiedTrialStatus').textContent = 'Use Refresh report to retry.';
     if (background) window.dispatchEvent(new CustomEvent('crm:refreshfailed'));
   } finally {
     if (run === generation) {
