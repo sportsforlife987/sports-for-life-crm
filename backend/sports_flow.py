@@ -27,14 +27,6 @@ STATUS_ORDER = {
     'won': ['Won'],
 }
 
-PIVOT_LEAD_FIELDS = (
-    'Lead Number', 'Sports', 'Source Campaign', 'Sport', 'Location', 'Location9',
-    'Training Centre', 'Created On', 'Modified On', 'Status8', 'ActivityDate',
-    'ActivityDate2', 'ActivityDate4', 'Lead Outcome', 'Lead Connected Outcome',
-    'Trail Status', 'Registration Status', 'Book Trail Date Time',
-    'Trail Followup Date Time', 'Lead Phone Follow UpTask Count', 'Phone Call Count',
-)
-
 
 def label(value, missing='Not recorded'):
     text = str(value if value is not None else '').strip()
@@ -64,21 +56,11 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
     with live_crm.connect(snapshot=True) as con:
         con.execute('BEGIN')
         prospect = """lower(json_extract(a.payload,'$."ProspectID"'))"""
-        payload = 'r.payload'
-        if workbook_rules:
-            # The monthly reports need a small subset of the full CRM row.
-            if getattr(con, 'dialect', 'sqlite') == 'postgres':
-                fields = ', '.join(f"'{field}', r.payload::jsonb -> '{field}'" for field in PIVOT_LEAD_FIELDS)
-                payload = f'CASE WHEN r.payload IS NOT NULL THEN jsonb_build_object({fields})::text END'
-            else:
-                fields = ', '.join(f"""'{field}', json_extract(r.payload,'$."{field}"')"""
-                                   for field in PIVOT_LEAD_FIELDS)
-                payload = f'CASE WHEN r.payload IS NOT NULL THEN json_object({fields}) END'
         if leadsquared:
-            query = f'SELECT a.lead_key, c.trial_done, {payload} AS payload, a.payload AS api_payload'
+            query = 'SELECT a.lead_key, c.trial_done, r.payload, a.payload AS api_payload'
             tables_sql = ' FROM api_records a LEFT JOIN current c ON c.lead_key=a.lead_key LEFT JOIN raw r ON r.id=c.raw_id'
         else:
-            query = f'SELECT c.lead_key,c.trial_done,r.created,r.modified,{payload} AS payload'
+            query = 'SELECT c.lead_key,c.trial_done,r.created,r.modified,r.payload'
             tables_sql = ' FROM current c JOIN raw r ON r.id=c.raw_id LEFT JOIN api_records a ON a.lead_key=c.lead_key'
         tables_sql += f' LEFT JOIN phone_latest p ON p.prospect_id={prospect}'
         query += ', p.payload AS phone_payload'
