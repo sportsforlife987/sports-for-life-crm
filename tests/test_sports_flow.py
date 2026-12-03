@@ -66,7 +66,7 @@ class SportsFlowTests(unittest.TestCase):
         self.assertTrue(any(c['group']=='Undated' for c in data['columns']))
         self.assertEqual(data['totals']['total'],4)
 
-    def test_modified_phone_report_requires_a_phone_activity_date(self):
+    def test_modified_phone_report_uses_task_modified_timestamp(self):
         with live_crm.connect() as con:
             raw_id, payload = con.execute(
                 "SELECT r.id,r.payload FROM current c JOIN raw r ON r.id=c.raw_id WHERE c.lead_key='1'"
@@ -75,7 +75,10 @@ class SportsFlowTests(unittest.TestCase):
             row.update(ActivityDate='2026-04-12T10:00:00', ActivityDate2='2026-05-12T10:00:00',
                        ActivityDate4='2026-06-12T10:00:00')
             con.execute('UPDATE raw SET payload=? WHERE id=?', (json.dumps(row), raw_id))
-        for report, month in [('calls', '04'), ('interest', '04'), ('trials', '05'), ('registrations', '06')]:
+            con.execute('INSERT INTO api_records VALUES(?,?,?)', ('1', '', '{"ProspectID":"P1"}'))
+            con.execute('INSERT INTO phone_latest VALUES(?,?,?)',
+                        ('p1', '2026-03-01T10:00:00Z|2026-07-12T10:00:00Z|call-1', '{}'))
+        for report, month in [('calls', '07'), ('interest', '04'), ('trials', '05'), ('registrations', '06')]:
             with self.subTest(report=report):
                 data = self.api_pivot(report=report, layout='month', basis='modified',
                                       start=f'2026-{month}-01', end=f'2026-{month}-28')

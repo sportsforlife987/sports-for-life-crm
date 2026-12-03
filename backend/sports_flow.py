@@ -51,7 +51,7 @@ def workbook_records(first, last):
         return records
 
 
-def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportunity_status=False):
+def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportunity_status=False, phone_task_modified=False):
     live_crm.initialize()
     with live_crm.connect(snapshot=True) as con:
         con.execute('BEGIN')
@@ -70,6 +70,12 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
                 LEFT JOIN api_records a ON a.lead_key=c.lead_key
                 LEFT JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
             """
+        elif phone_task_modified:
+            query += ', p.rank AS phone_task_rank'
+            tables_sql += '''
+                JOIN api_records a ON a.lead_key=c.lead_key
+                JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
+            '''
         elif opportunity_status:
             tables_sql += """
                 JOIN api_records a ON a.lead_key=c.lead_key
@@ -115,7 +121,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         raise ValueError('Start date must be on or before end date.')
     activity_field = ACTIVITY_DATE_FIELDS.get(report) if basis == 'modified' else None
     date_label = 'Created On' if basis == 'created' else DATE_LABELS.get(activity_field, 'Modified On')
-    require_phone_task_date = basis == 'modified' and report == 'calls'
+    phone_task_modified = basis == 'modified' and report == 'calls'
     use_workbook_sport = not (workbook or leadsquared) and (report, basis) == ('leads', 'created')
     if workbook:
         records = workbook_records(first, last)
@@ -123,7 +129,8 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         completed, watermarks = None, {}
     else:
         records, locations, report_locations, reference_centres, completed, watermarks = live_records(
-            centre_basis, use_workbook_sport, leadsquared, opportunity_status=report == 'won')
+            centre_basis, use_workbook_sport, leadsquared, opportunity_status=report == 'won',
+            phone_task_modified=phone_task_modified)
     groups = defaultdict(Counter)
     children = defaultdict(lambda: defaultdict(Counter))
     totals = Counter()
@@ -154,14 +161,18 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         else:
             stamp = record[basis] or ''
         row = record['workbook_row'] if workbook else None
-        if activity_field:
+        if phone_task_modified:
+            # Phone activities are stored as CreatedOn|ModifiedOn|ActivityID.
+            task_modified = record['phone_task_rank'].partition('|')[2].partition('|')[0]
+            stamp = live_crm.api_date(task_modified)
+            if not stamp:
+                continue
+        elif activity_field:
             row = json.loads(record['payload'])
             activity_date = row.get(activity_field)
             if label(activity_date, '') and isinstance(activity_date, (int, float)):
                 activity_date = crm_store.clean_value(activity_field, activity_date)
             activity_date = label(activity_date, '')
-            if require_phone_task_date and not activity_date:
-                continue
             stamp = activity_date or stamp
         if first and stamp < first or last and (not stamp or stamp >= last):
             continue

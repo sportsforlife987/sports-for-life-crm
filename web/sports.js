@@ -336,7 +336,10 @@ function showDateView(basis) {
     option.hidden = basis === 'modified' && option.value !== 'phone-outcomes';
     option.disabled = option.hidden;
   }
-  if (basis === 'modified') reportView.value = 'phone-outcomes';
+  if (basis === 'modified') {
+    reportView.value = 'phone-outcomes';
+    $('flowCentreBasis').value = 'mapped';
+  }
   $('flowDateHint').textContent = basis === 'modified'
     ? 'Dates filter Phone Call Task Modified On. The range is inclusive and uses IST.'
     : 'Presets apply immediately. Use Apply dates for a custom range. Dates are inclusive and in IST.';
@@ -387,7 +390,8 @@ function controls(){
   }
   const workbook = $('flowSource').value === 'workbook';
   for (const id of ['flowSource', 'flowLayout', 'flowCentreBasis']) {
-    $(id).closest('label').hidden = summary || reportView.value === 'won-leads' || (id === 'flowLayout' && Boolean(outcomeReports[reportView.value]));
+    $(id).closest('label').hidden = summary || reportView.value === 'won-leads' || (id === 'flowLayout' && Boolean(outcomeReports[reportView.value])) ||
+      (id === 'flowCentreBasis' && $('flowBasis').value === 'modified');
   }
   $('flowCentreBasis').disabled = workbook || summary;
   if (workbook) $('flowCentreBasis').value = 'mapped';
@@ -443,7 +447,7 @@ async function load({background = false} = {}) {
   const params = background && data ? {...data.filters} : settings();
   if (layout) Object.assign(params, {report: 'leads', layout, source: 'leadsquared', centre_basis: 'raw'});
   if (outcomeReports[view]) Object.assign(params, {report: outcomeReports[view], layout: 'status'});
-  if (params.basis === 'modified') Object.assign(params, {report: 'calls', layout: 'status', source: 'api'});
+  if (params.basis === 'modified') Object.assign(params, {report: 'calls', layout: 'status', source: 'api', centre_basis: 'mapped'});
   if (view === 'registration-after-trial') params.trial_done_only = true;
   if (view === 'won-leads') Object.assign(params, {source: 'api', centre_basis: 'raw'});
   document.querySelector('#flowDetailedReport .flowSummary').hidden = params.report === 'won';
@@ -488,7 +492,7 @@ if (['calls', 'interest', 'trials', 'registrations'].includes(params.report)) {
   });
   const freshness = imports.join(' ') + ' Lead sync runs separately.';
   if (params.report === 'calls' && params.basis === 'modified') {
-    $('flowStatus').textContent += ' Only leads with a recorded phone call task date are included.';
+    $('flowStatus').textContent += ' Only leads with a saved phone call task modification timestamp are included.';
   }
   $('flowStatus').textContent += ' ' + freshness;
   $('flowCoverage').textContent = freshness;
