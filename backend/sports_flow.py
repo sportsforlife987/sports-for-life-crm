@@ -74,11 +74,13 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
         if phone_task_modified:
             query += ', p.rank AS task_rank'
         if monthly_activity == 'trial':
-            query += f""", EXISTS (
-                SELECT 1 FROM trial_records history
-                WHERE history.prospect_id={prospect}
-                AND json_extract(history.payload,'$."Trail Status"')='Trail Done'
-            ) AS completed_trial_history"""
+            query += ', completed_trial.prospect_id AS completed_trial_history'
+            tables_sql += f"""
+                LEFT JOIN (
+                    SELECT DISTINCT prospect_id FROM trial_records
+                    WHERE json_extract(payload,'$."Trail Status"')='Trail Done'
+                ) completed_trial ON completed_trial.prospect_id={prospect}
+            """
         if monthly_activity:
             query += ', o.status AS opportunity_status'
             tables_sql += f' LEFT JOIN opportunity_latest o ON o.prospect_id={prospect}'
