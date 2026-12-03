@@ -406,6 +406,11 @@ const body=document.createDocumentFragment();function values(tr,row){for(const n
 for(const sport of data.rows){const tr=node('tr');tr.className='flowSportRow';const th=node('th');th.scope='row';const button=node('button');button.type='button';button.className='flowSportButton';button.setAttribute('aria-expanded',String(expanded.has(sport.name)));button.setAttribute('aria-label',`${expanded.has(sport.name)?'Collapse':'Expand'} ${sport.name} centres`);const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#arrow');svg.setAttribute('aria-hidden','true');svg.append(use);button.append(svg,node('span',sport.name),node('small',`${sport.centres.length} centres`));button.onclick=()=>{expanded.has(sport.name)?expanded.delete(sport.name):expanded.add(sport.name);paint();const replacement=[...document.querySelectorAll('.flowSportButton')].find(b=>b.querySelector('span').textContent===sport.name);replacement?.focus()};th.append(button);tr.append(th);values(tr,sport);body.append(tr);if(expanded.has(sport.name)){for(const centre of sport.centres){const row=node('tr');row.className='flowCentreRow';const title=node('th',centre.name);title.scope='row';row.append(title);values(row,centre);body.append(row)}}}
 $('flowBody').replaceChildren(body);const foot=node('tr');foot.append(node('th','Grand total'));values(foot,data.totals);$('flowFoot').replaceChildren(foot);$('flowExpand').textContent=data.rows.length&&data.rows.every(r=>expanded.has(r.name))?'Collapse all centres':'Expand all centres';$('flowExpand').disabled=data.rows.length===0;
 }
+const modifiedActivityReports = [
+  {kind: 'trial', report: 'trials', table: 'flowMonthlyTrialStatus', status: 'flowModifiedTrialStatus'},
+  {kind: 'registration', report: 'registrations', table: 'flowMonthlyRegistrationStatus', status: 'flowModifiedRegistrationStatus'},
+];
+
 async function load({background = false} = {}) {
   const content = $('flowReportContent');
   if (!active || content.hidden) return;
@@ -430,8 +435,10 @@ async function load({background = false} = {}) {
     if (modified) {
       $('flowMonthlyPhone').hidden = true;
       $('flowMonthlyPhoneConnected').hidden = true;
-      $('flowMonthlyTrialStatus').hidden = true;
-      $('flowModifiedTrialStatus').textContent = 'Loading matching trials…';
+      for (const report of modifiedActivityReports) {
+        $(report.table).hidden = true;
+        $(report.status).textContent = 'Loading matching ' + report.report + '…';
+      }
     } else if (layout) {
       $('flowCreatedSummaryTitle').textContent = reportView.selectedOptions[0].textContent;
       $('flowCreatedSummaryScope').textContent = '';
@@ -471,9 +478,14 @@ async function load({background = false} = {}) {
       if (!response.ok) throw Error(typeof result.detail === 'string' ? result.detail : 'The report could not be loaded. Use Refresh report to retry.');
       return result;
     };
-    const trialRequest = modified
-      ? fetchReport({...params, report: 'trials'}).then(result => ({result}), error => ({error}))
-      : null;
+    const activityRequests = modified ? modifiedActivityReports.map(async report => {
+      try {
+        const result = await fetchReport({...params, report: report.report, trial_done_only: false});
+        return {report, result};
+      } catch (error) {
+        return {report, error};
+      }
+    }) : [];
     const result = await fetchReport(params);
     if (run !== generation) return;
     data = result;
@@ -490,21 +502,22 @@ async function load({background = false} = {}) {
         ? result.report_count.toLocaleString('en-IN') + ' lead numbers · Phone Call Task Modified On Month'
         : 'No saved phone tasks match the selected dates.') + lastImport;
       if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
-      const trial = await trialRequest;
+      const activities = await Promise.all(activityRequests);
       if (run !== generation) return;
-      const trialStatus = $('flowModifiedTrialStatus');
-      if (trial.error) {
-        trialStatus.textContent = trial.error.message;
-      } else {
-        const trialResult = trial.result;
-        paintMonthlyBreakdown($('flowMonthlyTrialStatus'), trialResult.monthly_trial_outcomes);
-        const stamp = trialResult.mapping_watermarks.trial_completed_at;
+      for (const {report, result: activity, error} of activities) {
+        const activityStatus = $(report.status);
+        if (error) {
+          activityStatus.textContent = error.message;
+          continue;
+        }
+        paintMonthlyBreakdown($(report.table), activity['monthly_' + report.kind + '_outcomes']);
+        const stamp = activity.mapping_watermarks[report.kind + '_completed_at'];
         const freshness = stamp
-          ? ' Last trial activity import: ' + new Date(stamp).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
-          : ' No completed trial activity import is recorded.';
-        trialStatus.textContent = (trialResult.report_count
-          ? trialResult.report_count.toLocaleString('en-IN') + ' lead numbers.'
-          : 'No saved trials match the selected dates.') + freshness;
+          ? ' Last ' + report.kind + ' activity import: ' + new Date(stamp).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
+          : ' No completed ' + report.kind + ' activity import is recorded.';
+        activityStatus.textContent = (activity.report_count
+          ? activity.report_count.toLocaleString('en-IN') + ' lead numbers.'
+          : 'No saved ' + report.report + ' match the selected dates.') + freshness;
       }
       return;
     }
@@ -548,7 +561,9 @@ const synced=data.completed_at?new Date(data.completed_at).toLocaleString('en-IN
   } catch (error) {
     if (run !== generation) return;
     status.textContent = error.message;
-    if (modified && !background) $('flowModifiedTrialStatus').textContent = 'Use Refresh report to retry.';
+    if (modified && !background) {
+      for (const report of modifiedActivityReports) $(report.status).textContent = 'Use Refresh report to retry.';
+    }
     if (background) window.dispatchEvent(new CustomEvent('crm:refreshfailed'));
   } finally {
     if (run === generation) {
