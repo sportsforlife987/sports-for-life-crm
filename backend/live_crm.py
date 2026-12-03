@@ -597,19 +597,30 @@ def hosted_step(keys, call, normalize, *, force=False):
         return {'state': 'running', 'message': f'Refreshing LeadSquared · page {page} saved.', 'retry_seconds': 2}
 
 
-def hosted_phone_step(keys, call):
-    """Refresh one page of phone tasks and advance the durable cursor on commit."""
+HOSTED_ACTIVITIES = {
+    'phone': (200, {**PHONE_MAP, 'Sports': PHONE_SPORT_FIELD}, {'Lead Follow Up Date Time'}),
+    'trial': (202, TRIAL_MAP, {'Trail Reschedule Date Time', 'Trail Followup Date Time'}),
+    'registration': (201, REGISTRATION_MAP, {'Registration Follow Up Date', 'Payment Follow Up Date Time'}),
+    'payment': (207, PAYMENT_MAP, {'Payment Follow Up'}),
+}
+
+
+def hosted_activity_step(keys, call, kind):
+    """Refresh one page and commit the activity records with their resume cursor."""
+    event, mapping, date_fields = HOSTED_ACTIVITIES[kind]
+    completed_key = f'{kind}_completed_at'
+    cursor_key = f'hosted_{kind}_cursor'
     with connect() as con:
-        if not con.execute('SELECT pg_try_advisory_xact_lock(1936092236, 7)').fetchone()[0]:
+        if not con.execute('SELECT pg_try_advisory_xact_lock(1936092236, ?)', (event,)).fetchone()[0]:
             return None
         saved = {row[0]: row[1] for row in con.execute(
-            "SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','hosted_phone_cursor')"
+            "SELECT key,value FROM sync_meta WHERE key IN (?,?)", (completed_key, cursor_key)
         )}
         now = datetime.now(timezone.utc)
-        if saved.get('hosted_phone_cursor'):
-            cursor = json.loads(saved['hosted_phone_cursor'])
+        if saved.get(cursor_key):
+            cursor = json.loads(saved[cursor_key])
         else:
-            completed = saved.get('phone_completed_at')
+            completed = saved.get(completed_key)
             previous = datetime.fromisoformat(completed).astimezone(timezone.utc) if completed else None
             if previous and now - previous < timedelta(seconds=60):
                 return True
@@ -617,52 +628,61 @@ def hosted_phone_step(keys, call):
             cursor = {'start': since.isoformat(), 'end': now.isoformat(), 'page': 1}
         page = cursor['page']
         if page > 10000:
-            raise ValueError('Phone activity page limit reached.')
+            raise ValueError(f'{kind} activity page limit reached.')
         page_size = 500
         response = call(keys, 'ProspectActivity.svc/CustomActivity/RetrieveByActivityEvent', {
             'Parameter': {
                 'FromDate': datetime.fromisoformat(cursor['start']).strftime('%Y-%m-%d %H:%M:%S'),
                 'ToDate': datetime.fromisoformat(cursor['end']).strftime('%Y-%m-%d %H:%M:%S'),
-                'ActivityEvent': 200, 'RemoveEmptyValue': False,
+                'ActivityEvent': event, 'RemoveEmptyValue': False,
             },
             'Paging': {'PageIndex': page, 'PageSize': page_size},
             'Sorting': {'ColumnName': 'ModifiedOn', 'Direction': 0},
         })
         if not isinstance(response, dict):
-            raise ValueError('Unexpected phone activity response.')
+            raise ValueError('Unexpected hosted activity response.')
         total = response.get('RecordCount')
         activities = response.get('List')
         if activities is None and type(total) is int and total == 0:
             activities = []
         if not isinstance(activities, list):
-            raise ValueError('Unexpected phone activity page.')
+            raise ValueError('Unexpected hosted activity page.')
         if type(total) is int and len(activities) < page_size and (page - 1) * page_size + len(activities) < total:
-            raise ValueError('Incomplete phone activity page.')
+            raise ValueError('Incomplete hosted activity page.')
         rows = []
-        mapping = {**PHONE_MAP, 'Sports': PHONE_SPORT_FIELD}
+        trial_rows = []
         for activity in activities:
             prospect = activity.get('RelatedProspectId')
             activity_id = activity.get('ProspectActivityId')
             created = activity.get('CreatedOn')
             modified = activity.get('ModifiedOn') or created
-            if str(activity.get('ActivityEvent')) != '200' or not all((prospect, activity_id, created, modified)):
-                raise ValueError('Phone activity is missing its identity or timestamps.')
+            if str(activity.get('ActivityEvent')) != str(event) or not all((prospect, activity_id, created, modified)):
+                raise ValueError('Activity is missing its identity or timestamps.')
             rank = '|'.join(map(str, (created, modified, activity_id)))
-            projection = {field: activity_value(field, activity.get(schema), {'Lead Follow Up Date Time'})
+            projection = {field: activity_value(field, activity.get(schema), date_fields)
                           for field, schema in mapping.items()}
-            rows.append((str(prospect).casefold(), rank, json.dumps(projection, ensure_ascii=False)))
-        if rows:
+            saved_row = (str(prospect).casefold(), rank, json.dumps(projection, ensure_ascii=False))
+            rows.append(saved_row)
+            if kind == 'trial':
+                trial_rows.append((str(activity_id), *saved_row))
+        if trial_rows:
             con.executemany(
-                'INSERT INTO phone_latest VALUES(?,?,?) ON CONFLICT(prospect_id) DO UPDATE '
-                'SET rank=excluded.rank,payload=excluded.payload WHERE excluded.rank>=phone_latest.rank',
-                rows,
+                'INSERT INTO trial_records VALUES(?,?,?,?) ON CONFLICT(activity_id) DO UPDATE '
+                'SET prospect_id=excluded.prospect_id,rank=excluded.rank,payload=excluded.payload '
+                'WHERE excluded.rank>=trial_records.rank', trial_rows)
+        if rows:
+            table = f'{kind}_latest'
+            con.executemany(
+                f'INSERT INTO {table} VALUES(?,?,?) ON CONFLICT(prospect_id) DO UPDATE '
+                f'SET rank=excluded.rank,payload=excluded.payload WHERE excluded.rank>={table}.rank',
+                sorted(rows),
             )
         if len(activities) < page_size or (type(total) is int and page * page_size >= total):
-            con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('phone_completed_at', cursor['end']))
-            con.execute('DELETE FROM sync_meta WHERE key=?', ('hosted_phone_cursor',))
+            con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', (completed_key, cursor['end']))
+            con.execute('DELETE FROM sync_meta WHERE key=?', (cursor_key,))
             return True
         cursor['page'] += 1
-        con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('hosted_phone_cursor', json.dumps(cursor)))
+        con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', (cursor_key, json.dumps(cursor)))
         return False
 
 

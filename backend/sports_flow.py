@@ -55,34 +55,28 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
     live_crm.initialize()
     with live_crm.connect(snapshot=True) as con:
         con.execute('BEGIN')
-        query = 'SELECT c.lead_key,c.trial_done,r.created,r.modified,r.payload'
-        tables_sql = ' FROM current c JOIN raw r ON r.id=c.raw_id'
+        prospect = """lower(json_extract(a.payload,'$."ProspectID"'))"""
         if leadsquared:
-            query = """SELECT a.lead_key, c.trial_done, r.payload, a.payload AS api_payload, p.payload AS phone_payload
-                       FROM api_records a
-                       LEFT JOIN current c ON c.lead_key=a.lead_key
-                       LEFT JOIN raw r ON r.id=c.raw_id
-                       LEFT JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))"""
-            tables_sql = " ORDER BY a.lead_key"
-        elif use_workbook_sport:
+            query = 'SELECT a.lead_key, c.trial_done, r.payload, a.payload AS api_payload'
+            tables_sql = ' FROM api_records a LEFT JOIN current c ON c.lead_key=a.lead_key LEFT JOIN raw r ON r.id=c.raw_id'
+        else:
+            query = 'SELECT c.lead_key,c.trial_done,r.created,r.modified,r.payload'
+            tables_sql = ' FROM current c JOIN raw r ON r.id=c.raw_id LEFT JOIN api_records a ON a.lead_key=c.lead_key'
+        phone_join = 'JOIN' if phone_task_modified else 'LEFT JOIN'
+        tables_sql += f' {phone_join} phone_latest p ON p.prospect_id={prospect}'
+        query += ', p.payload AS phone_payload'
+        for kind in ('trial', 'registration'):
+            query += f', {kind}.payload AS {kind}_payload'
+            tables_sql += f' LEFT JOIN {kind}_latest {kind} ON {kind}.prospect_id={prospect}'
+        if use_workbook_sport:
             query += """, CASE WHEN a.lead_key IS NULL THEN json_extract(r.payload,'$."Sports"')
                                ELSE json_extract(p.payload,'$."Sports"') END AS activity_sport"""
-            tables_sql += """
-                LEFT JOIN api_records a ON a.lead_key=c.lead_key
-                LEFT JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
-            """
-        elif phone_task_modified:
-            query += ', p.rank AS phone_task_rank, p.payload AS phone_payload'
-            tables_sql += '''
-                JOIN api_records a ON a.lead_key=c.lead_key
-                JOIN phone_latest p ON p.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
-            '''
-        elif opportunity_status:
-            tables_sql += """
-                JOIN api_records a ON a.lead_key=c.lead_key
-                JOIN opportunity_latest o ON o.prospect_id=lower(json_extract(a.payload,'$."ProspectID"'))
-                WHERE o.status='Won'
-            """
+        if phone_task_modified:
+            query += ', p.rank AS phone_task_rank'
+        if opportunity_status:
+            tables_sql += f" JOIN opportunity_latest o ON o.prospect_id={prospect} WHERE o.status='Won'"
+        if leadsquared:
+            tables_sql += ' ORDER BY a.lead_key'
         records = con.execute(query + tables_sql).fetchall()
         locations = {r[0]: r[1] for r in con.execute('SELECT source,target FROM locations')}
         tables = con.table_names() if getattr(con, 'dialect', 'sqlite') == 'postgres' else set()
@@ -95,7 +89,7 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
         if centre_basis == 'mapped' and not report_locations:
             raise ValueError('Workbook centre mapping is unavailable. Choose recorded locations.')
         completed = con.execute("SELECT value FROM sync_meta WHERE key='completed_at'").fetchone()
-        watermarks = {r[0]: r[1] for r in con.execute("SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','trial_completed_at','registration_completed_at','enrichment_completed_at')")}
+        watermarks = {r[0]: r[1] for r in con.execute("SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','trial_completed_at','registration_completed_at','payment_completed_at','enrichment_completed_at')")}
     return records, locations, report_locations, reference_centres, completed, watermarks
 
 
@@ -183,15 +177,15 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             row_centre = '(blank)' if mapped in ('', None) else str(mapped)
             centre_source = 'workbook'
         else:
+            row = json.loads(record['payload']) if record['payload'] else live_crm.map_row(api)
+            if not manual:
+                for kind in ('phone', 'trial', 'registration'):
+                    projection = record[f'{kind}_payload']
+                    if projection:
+                        row.update(json.loads(projection))
             if leadsquared:
-                row = json.loads(record['payload']) if record['payload'] else live_crm.map_row(api)
-                if record['phone_payload']:
-                    row.update(json.loads(record['phone_payload']))
                 row_sport = str(api.get('mx_Sport') or '').strip() or '[No Value]'
             else:
-                row = json.loads(record['payload'])
-                if phone_task_modified:
-                    row.update(json.loads(record['phone_payload']))
                 if not manual:
                     row = crm_store.unique_row(row, record['trial_done'], locations, opportunity_overrides=False)
                 if use_workbook_sport:

@@ -170,17 +170,21 @@ def run_hosted_lead_sync(*, manual=False):
             result = live_crm.hosted_step(keys, fetch_page, normalize_leads, force=manual)
             if result['state'] == 'complete':
                 print('Hosted LeadSquared sync complete.', flush=True)
-                try:
-                    while time.monotonic() + 10 < deadline:
-                        phone_complete = live_crm.hosted_phone_step(keys, fetch_page)
-                        if phone_complete is None:
-                            break
-                        if phone_complete:
-                            return {**result, 'phone_sync': 'complete'}
-                    return {**result, 'phone_sync': 'pending'}
-                except (Error, ValueError, HTTPException) as error:
-                    print(f'Hosted phone activity sync will retry ({type(error).__name__}).', flush=True)
-                    return {**result, 'phone_sync': 'retry_pending'}
+                activity_sync = {kind: 'pending' for kind in live_crm.HOSTED_ACTIVITIES}
+                while time.monotonic() + 10 < deadline and 'pending' in activity_sync.values():
+                    for kind, state in activity_sync.items():
+                        if state != 'pending' or time.monotonic() + 10 >= deadline:
+                            continue
+                        try:
+                            complete = live_crm.hosted_activity_step(keys, fetch_page, kind)
+                            if complete is None:
+                                activity_sync[kind] = 'running'
+                            elif complete:
+                                activity_sync[kind] = 'complete'
+                        except (Error, ValueError, HTTPException) as error:
+                            print(f'Hosted {kind} activity sync will retry ({type(error).__name__}).', flush=True)
+                            activity_sync[kind] = 'retry_pending'
+                return {**result, 'activity_sync': activity_sync, 'phone_sync': activity_sync['phone']}
             delay = result['retry_seconds']
             if delay > 2 or time.monotonic() + delay + 10 >= deadline:
                 print('Hosted LeadSquared sync will resume from the saved cursor.', flush=True)

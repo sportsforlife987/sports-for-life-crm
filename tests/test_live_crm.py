@@ -65,10 +65,10 @@ class LiveCRMTests(unittest.TestCase):
 
         with patch.object(live_crm, 'connect', locked_connection):
             with self.assertRaises(ValueError):
-                live_crm.hosted_phone_step(('fake', 'fake'), remote({'RecordCount': 1, 'List': []}))
+                live_crm.hosted_activity_step(('fake', 'fake'), remote({'RecordCount': 1, 'List': []}), 'phone')
             self.assertIsNone(live_crm.metadata_value('phone_completed_at'))
-            self.assertTrue(live_crm.hosted_phone_step(
-                ('fake', 'fake'), remote({'RecordCount': 1, 'List': [activity]})))
+            self.assertTrue(live_crm.hosted_activity_step(
+                ('fake', 'fake'), remote({'RecordCount': 1, 'List': [activity]}), 'phone'))
         with original_connect() as con:
             row = con.execute("SELECT rank,payload FROM phone_latest WHERE prospect_id='p1'").fetchone()
         self.assertEqual(row['rank'].split('|')[1], activity['ModifiedOn'])
