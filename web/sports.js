@@ -332,20 +332,23 @@ function showDateView(basis) {
   $('flowBasis').value = basis || 'created';
   syncDateInputs();
   const modified = basis === 'modified';
-  $('flowModifiedEmpty').hidden = !modified;
-  $('flowDateFilter').hidden = modified;
-  document.querySelector('.flowReportExports').hidden = modified;
-  if (modified) {
-    $('flowCreatedSummary').hidden = true;
-    $('flowDetailedReport').hidden = true;
+  for (const option of reportView.options) {
+    if (!option.value) continue;
+    option.hidden = modified && option.value !== 'phone-outcomes';
+    option.disabled = option.hidden;
   }
+  if (modified) reportView.value = 'phone-outcomes';
+  $('flowDateHint').textContent = modified
+    ? 'Dates filter Phone Call Task Modified On. Both dates are inclusive in IST.'
+    : 'Presets apply immediately. Use Apply dates for a custom range. Dates are inclusive and in IST.';
+  $('flowOpenFilters').hidden = modified;
   renderSaved();
   $('flowReportContent').hidden = !basis;
   $('flowDateChoices').hidden = Boolean(basis);
   $('flowIntro').hidden = Boolean(basis);
   $('flowViewLabel').textContent = basis === 'modified' ? 'Modified On' : 'Created On';
   if (!basis && filterDrawer.open) filterDrawer.close();
-  $('flowReportActions').hidden = !basis || modified;
+  $('flowReportActions').hidden = !basis;
   for (const button of dateChoices) {
     button.setAttribute('aria-pressed', String(button.dataset.basis === basis));
   }
@@ -405,24 +408,28 @@ $('flowBody').replaceChildren(body);const foot=node('tr');foot.append(node('th',
 }
 async function load({background = false} = {}) {
   const content = $('flowReportContent');
-  if (!active || content.hidden || $('flowBasis').value === 'modified') return;
+  if (!active || content.hidden) return;
   if (background && loading) { pendingReload = true; return; }
   const view = reportView.value;
+  const modified = $('flowBasis').value === 'modified';
   const layout = summaryLayout[view];
   const summary = $('flowCreatedSummary');
   const detailed = $('flowDetailedReport');
-  const status = $(layout ? 'flowCreatedSummaryStatus' : 'flowStatus');
-  const wrap = layout
+  const status = $(modified ? 'flowModifiedStatus' : layout ? 'flowCreatedSummaryStatus' : 'flowStatus');
+  const wrap = modified ? $('flowMonthlyPhone').querySelector('.flowTableWrap') : layout
     ? (view === 'by-month' ? $('flowCreatedSummaryWrap') : $('flowCreatedCentresTable').parentElement)
     : $('flowTable').parentElement;
   const {scrollLeft, scrollTop} = wrap;
-  summary.hidden = !layout;
-  detailed.hidden = Boolean(layout);
+  $('flowModifiedReport').hidden = !modified;
+  summary.hidden = modified || !layout;
+  detailed.hidden = modified || Boolean(layout);
   if (!background) {
     data = null;
     controls();
     status.textContent = 'Loading matching leads…';
-    if (layout) {
+    if (modified) {
+      $('flowMonthlyPhone').hidden = true;
+    } else if (layout) {
       $('flowCreatedSummaryTitle').textContent = reportView.selectedOptions[0].textContent;
       $('flowCreatedSummaryScope').textContent = '';
       $('flowCreatedSummaryWrap').hidden = true;
@@ -445,6 +452,9 @@ async function load({background = false} = {}) {
   if (outcomeReports[view]) Object.assign(params, {report: outcomeReports[view], layout: 'status'});
   if (view === 'registration-after-trial') params.trial_done_only = true;
   if (view === 'won-leads') Object.assign(params, {source: 'api', centre_basis: 'raw'});
+  if (modified) Object.assign(params, {
+    report: 'calls', layout: 'month_status', source: 'api', centre_basis: 'raw', sport: '', centre: '',
+  });
   document.querySelector('#flowDetailedReport .flowSummary').hidden = params.report === 'won';
   loading = true;
   clearTimeout(timer);
@@ -459,6 +469,18 @@ async function load({background = false} = {}) {
     data = result;
     options('flowSport', data.sports, 'All sports');
     options('flowCentre', data.centres, 'All centres');
+    if (modified) {
+      paintMonthlyBreakdown($('flowMonthlyPhone'), result.monthly_phone_outcomes);
+      const imported = result.mapping_watermarks.phone_completed_at;
+      const lastImport = imported
+        ? ' Last phone activity import: ' + new Date(imported).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
+        : ' No completed phone activity import is recorded.';
+      status.textContent = (result.report_count
+        ? result.report_count.toLocaleString('en-IN') + ' lead numbers · Phone Call Task Modified On Month'
+        : 'No saved phone tasks match the selected dates.') + lastImport;
+      if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
+      return;
+    }
     if (layout) {
       paintLeadSummary(result, view);
       if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
