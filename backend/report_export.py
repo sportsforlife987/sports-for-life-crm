@@ -6,6 +6,19 @@ from xml.sax.saxutils import escape
 
 
 def rows(data):
+    monthly = data.get('monthly_phone_outcomes')
+    if monthly is not None:
+        headings = ['Sports']
+        for month in monthly['months']:
+            headings.extend(f'{month} {outcome}' for outcome in monthly['outcomes'])
+            headings.append(f'{month} total')
+        yield [*headings, 'Grand total']
+        for row in [*monthly['rows'], monthly['totals']]:
+            values = [row['name']]
+            for counts in row['values']:
+                values.extend([*counts, sum(counts)])
+            yield [*values, row['total']]
+        return
     total = not (data['filters']['report'] in ('overview', 'leads') and data['filters']['layout'] == 'status')
     yield ['Sport', 'Centre', 'Row type'] + [f"{c['group']} {c['label']}".strip() for c in data['columns']] + (['Grand total'] if total else [])
     for sport in data['rows']:

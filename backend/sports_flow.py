@@ -263,6 +263,8 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     ordered_months = sorted(months, key=lambda x:(x == 'Undated', x))
     preferred = STATUS_ORDER.get(report, ['Leads'])
     ordered_statuses = [s for s in preferred if s in statuses] + sorted(statuses - set(preferred))
+    if phone_task_modified and layout == 'month_status':
+        ordered_statuses = preferred + sorted(statuses - set(preferred))
     if layout == 'status':
         if report in ('calls', 'interest', 'trials', 'won') or (report == 'registrations' and trial_done_only):
             ordered_statuses = preferred + sorted(statuses - set(preferred))
@@ -297,6 +299,20 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             'mapping_watermarks':watermarks, 'sync':dict(live_crm.STATE),
             'filters':{'report':report,'layout':layout,'basis':basis,'source':source,
                        'start':start,'end':end,'sport':sport,'centre':centre,'trial_done_only':trial_done_only,'centre_basis':centre_basis}}
+    if phone_task_modified and layout == 'month_status':
+        width = len(ordered_statuses)
+
+        def monthly_row(row):
+            values = row['values']
+            return {'name': row['name'], 'total': row['total'],
+                    'values': [values[i:i + width] for i in range(0, len(values), width)]}
+
+        result['monthly_phone_outcomes'] = {
+            'months': ordered_months,
+            'outcomes': ['(blank)' if status == 'Not recorded' else status for status in ordered_statuses],
+            'rows': [monthly_row(row) for row in rows],
+            'totals': monthly_row(result['totals']),
+        }
     if include_monthly_breakdowns:
         result['monthly_outcomes'] = monthly_breakdown(
             ordered_months, monthly_outcomes, outcome_totals, STATUS_ORDER['calls'])
