@@ -130,11 +130,13 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     summary = Counter(); undated = 0; report_count = 0
     unmapped = 0; reference_used = 0; centre_sources = Counter()
     seen_prospects = set()
-    include_monthly_outcomes = (report, layout, basis, source) == ('leads', 'month', 'created', 'leadsquared')
+    include_monthly_breakdowns = (report, layout, basis, source) == ('leads', 'month', 'created', 'leadsquared')
     monthly_outcomes = defaultdict(Counter)
     outcome_totals = Counter()
     monthly_connected = defaultdict(Counter)
     connected_totals = Counter()
+    monthly_trials = defaultdict(Counter)
+    trial_totals = Counter()
     for record in records:
         manual = str(record['lead_key']).strip().casefold().startswith('manual')
         if source in ('api', 'leadsquared') and manual or source == 'manual' and not manual:
@@ -201,7 +203,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         summary['registrations_done'] += registration == 'Registration Done'
         summary['manual'] += manual
         month = stamp[:7] if stamp else 'Undated'
-        if include_monthly_outcomes and label(row.get('Lead Number') or api.get('ProspectAutoId'), ''):
+        if include_monthly_breakdowns and label(row.get('Lead Number') or api.get('ProspectAutoId'), ''):
             sport_name = label(crm_store.workbook_sport(row.get('Sports'), row.get('Source Campaign'),
                                                        row.get('Sport')), '(blank)')
             monthly_outcomes[sport_name][month, call] += 1
@@ -209,6 +211,9 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             if call == 'Connected':
                 monthly_connected[sport_name][month, interest] += 1
                 connected_totals[month, interest] += 1
+            if trial != 'Not recorded':
+                monthly_trials[sport_name][month, trial] += 1
+                trial_totals[month, trial] += 1
         undated += not bool(stamp)
         if report == 'interest' and call != 'Connected':
             continue
@@ -273,7 +278,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             'mapping_watermarks':watermarks, 'sync':dict(live_crm.STATE),
             'filters':{'report':report,'layout':layout,'basis':basis,'source':source,
                        'start':start,'end':end,'sport':sport,'centre':centre,'trial_done_only':trial_done_only,'centre_basis':centre_basis}}
-    if include_monthly_outcomes:
+    if include_monthly_breakdowns:
         result['monthly_outcomes'] = monthly_breakdown(
             ordered_months, monthly_outcomes, outcome_totals, STATUS_ORDER['calls'])
         connected_statuses = STATUS_ORDER['interest']
@@ -281,6 +286,12 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             connected_statuses = connected_statuses[1:]
         result['monthly_connected'] = monthly_breakdown(
             ordered_months, monthly_connected, connected_totals, connected_statuses)
+        trial_statuses = ['Not Interested', 'Trail Done', 'Trail Rescheduled',
+                          'Trial Follow-up', 'Trial Status Not Updated', 'Future Trial']
+        recorded_statuses = {status for _, status in trial_totals}
+        result['monthly_trials'] = monthly_breakdown(
+            ordered_months, monthly_trials, trial_totals,
+            [status for status in trial_statuses if status in recorded_statuses])
     return result
 
 
