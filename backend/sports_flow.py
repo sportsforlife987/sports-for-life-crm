@@ -115,6 +115,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         raise ValueError('Start date must be on or before end date.')
     activity_field = ACTIVITY_DATE_FIELDS.get(report) if basis == 'modified' else None
     date_label = 'Created On' if basis == 'created' else DATE_LABELS.get(activity_field, 'Modified On')
+    require_phone_task_date = basis == 'modified' and report == 'calls'
     use_workbook_sport = not (workbook or leadsquared) and (report, basis) == ('leads', 'created')
     if workbook:
         records = workbook_records(first, last)
@@ -156,10 +157,12 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         if activity_field:
             row = json.loads(record['payload'])
             activity_date = row.get(activity_field)
-            if label(activity_date, ''):
-                if isinstance(activity_date, (int, float)):
-                    activity_date = crm_store.clean_value(activity_field, activity_date)
-                stamp = activity_date or stamp
+            if label(activity_date, '') and isinstance(activity_date, (int, float)):
+                activity_date = crm_store.clean_value(activity_field, activity_date)
+            activity_date = label(activity_date, '')
+            if require_phone_task_date and not activity_date:
+                continue
+            stamp = activity_date or stamp
         if first and stamp < first or last and (not stamp or stamp >= last):
             continue
         if workbook:

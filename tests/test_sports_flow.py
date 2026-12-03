@@ -66,7 +66,7 @@ class SportsFlowTests(unittest.TestCase):
         self.assertTrue(any(c['group']=='Undated' for c in data['columns']))
         self.assertEqual(data['totals']['total'],4)
 
-    def test_modified_reports_use_workbook_activity_dates_with_lead_date_fallback(self):
+    def test_modified_phone_report_requires_a_phone_activity_date(self):
         with live_crm.connect() as con:
             raw_id, payload = con.execute(
                 "SELECT r.id,r.payload FROM current c JOIN raw r ON r.id=c.raw_id WHERE c.lead_key='1'"
@@ -82,7 +82,10 @@ class SportsFlowTests(unittest.TestCase):
                 self.assertEqual(data['report_count'], 1)
                 self.assertEqual(data['columns'][0]['key'], f'2026-{month}')
         self.assertEqual(self.api_pivot(report='calls', basis='modified', start='2026-11-10',
-                                        end='2026-11-10')['report_count'], 3)
+                                        end='2026-11-10')['report_count'], 0)
+        self.assertEqual(self.api_pivot(report='calls', basis='modified')['report_count'], 1)
+        self.assertEqual(self.api_pivot(report='interest', basis='modified', start='2026-11-10',
+                                        end='2026-11-10')['report_count'], 1)
 
     def test_created_leads_classify_activity_then_campaign_then_lead_sport(self):
         with live_crm.connect() as con:

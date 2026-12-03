@@ -336,6 +336,10 @@ function showDateView(basis) {
     option.hidden = basis === 'modified' && option.value !== 'phone-outcomes';
     option.disabled = option.hidden;
   }
+  if (basis === 'modified') reportView.value = 'phone-outcomes';
+  $('flowDateHint').textContent = basis === 'modified'
+    ? 'Dates filter Phone Call Task Modified On. The range is inclusive and uses IST.'
+    : 'Presets apply immediately. Use Apply dates for a custom range. Dates are inclusive and in IST.';
   renderSaved();
   $('flowReportContent').hidden = !basis;
   $('flowDateChoices').hidden = Boolean(basis);
@@ -439,6 +443,7 @@ async function load({background = false} = {}) {
   const params = background && data ? {...data.filters} : settings();
   if (layout) Object.assign(params, {report: 'leads', layout, source: 'leadsquared', centre_basis: 'raw'});
   if (outcomeReports[view]) Object.assign(params, {report: outcomeReports[view], layout: 'status'});
+  if (params.basis === 'modified') Object.assign(params, {report: 'calls', layout: 'status', source: 'api'});
   if (view === 'registration-after-trial') params.trial_done_only = true;
   if (view === 'won-leads') Object.assign(params, {source: 'api', centre_basis: 'raw'});
   document.querySelector('#flowDetailedReport .flowSummary').hidden = params.report === 'won';
@@ -461,7 +466,7 @@ async function load({background = false} = {}) {
       return;
     }
     for(const [id,key]of [['flowLeads','leads'],['flowConnected','connected'],['flowTrials','trials_done'],['flowRegistered','registrations_done']])$(id).textContent=(data.summary[key]||0).toLocaleString();$('flowReportTitle').textContent=view==='registration-after-trial'?'Registration after trial':names[params.report];const workbook=params.source==='workbook';const description=workbook?'Master CRM workbook rows':(params.source==='api'||params.source==='leadsquared')?'API leads':params.source==='manual'?'manual records':'API and manual records';$('flowScope').textContent=`${data.report_count.toLocaleString()} ${workbook?"":"unique "}${description} · ${params.start||'Earliest available'} to ${params.end||'latest available'} · ${data.date_label} in IST · ${params.centre_basis==='mapped'?'Workbook mapped centres':'Recorded locations'}`;
-const notes={leads:'One count per distinct Lead Number, grouped by sport and centre. Excel row counts may include repeated Lead Numbers.',overview:'Measures can overlap. Expand a sport to inspect its centres.',calls:'Counts are leads by latest call outcome, not the number of calls.',interest:'Only leads whose recorded Lead Outcome is Connected are included.',trials:'Only leads with a recorded or workbook-derived trial status are included.',won:'Counts each lead whose latest saved LeadSquared opportunity status is Won.',registrations:params.trial_done_only?'Only completed-trial leads with a recorded registration status are included.':'Only leads with a recorded registration status are included.'};$('flowStatus').textContent=(workbook?'Counts the workbook’s saved Unique Leads rows by sport and mapped centre.':params.source==='leadsquared'?'Counts distinct Prospect IDs by the raw LeadSquared Sport field.':notes[params.report])+(params.centre_basis==='mapped'?` ${data.unmapped_centres.toLocaleString()} leads have no matching centre mapping.`:'')+(data.undated?` ${data.undated.toLocaleString()} selected leads have no ${data.date_label} date.`:'');$('flowEmpty').hidden=data.report_count>0;$('flowTable').hidden=data.report_count===0;if (params.report === 'won') {
+const notes={leads:'One count per distinct Lead Number, grouped by sport and centre. Excel row counts may include repeated Lead Numbers.',overview:'Measures can overlap. Expand a sport to inspect its centres.',calls:'Counts lead numbers by latest saved phone call outcome.',interest:'Only leads whose recorded Lead Outcome is Connected are included.',trials:'Only leads with a recorded or workbook-derived trial status are included.',won:'Counts each lead whose latest saved LeadSquared opportunity status is Won.',registrations:params.trial_done_only?'Only completed-trial leads with a recorded registration status are included.':'Only leads with a recorded registration status are included.'};$('flowStatus').textContent=(workbook?'Counts the workbook’s saved Unique Leads rows by sport and mapped centre.':params.source==='leadsquared'?'Counts distinct Prospect IDs by the raw LeadSquared Sport field.':notes[params.report])+(params.centre_basis==='mapped'?` ${data.unmapped_centres.toLocaleString()} leads have no matching centre mapping.`:'')+(data.undated?` ${data.undated.toLocaleString()} selected leads have no ${data.date_label} date.`:'');$('flowEmpty').hidden=data.report_count>0;$('flowTable').hidden=data.report_count===0;if (params.report === 'won') {
   const stamp = data.mapping_watermarks.enrichment_completed_at;
   const freshness = stamp
     ? 'Last opportunity import: ' + new Date(stamp).toLocaleString('en-IN', {timeZone:'Asia/Kolkata'}) + ' IST.'
@@ -482,6 +487,9 @@ if (['calls', 'interest', 'trials', 'registrations'].includes(params.report)) {
     return 'Last ' + activity + ' activity import: ' + lastImport + '.';
   });
   const freshness = imports.join(' ') + ' Lead sync runs separately.';
+  if (params.report === 'calls' && params.basis === 'modified') {
+    $('flowStatus').textContent += ' Only leads with a recorded phone call task date are included.';
+  }
   $('flowStatus').textContent += ' ' + freshness;
   $('flowCoverage').textContent = freshness;
   paint();
