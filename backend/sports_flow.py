@@ -133,6 +133,8 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     include_monthly_outcomes = (report, layout, basis, source) == ('leads', 'month', 'created', 'leadsquared')
     monthly_outcomes = defaultdict(Counter)
     outcome_totals = Counter()
+    monthly_connected = defaultdict(Counter)
+    connected_totals = Counter()
     for record in records:
         manual = str(record['lead_key']).strip().casefold().startswith('manual')
         if source in ('api', 'leadsquared') and manual or source == 'manual' and not manual:
@@ -204,6 +206,9 @@ def pivot(report='overview', layout='status', basis='created', source='all',
                                                        row.get('Sport')), '(blank)')
             monthly_outcomes[sport_name][month, call] += 1
             outcome_totals[month, call] += 1
+            if call == 'Connected':
+                monthly_connected[sport_name][month, interest] += 1
+                connected_totals[month, interest] += 1
         undated += not bool(stamp)
         if report == 'interest' and call != 'Connected':
             continue
@@ -269,17 +274,26 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             'filters':{'report':report,'layout':layout,'basis':basis,'source':source,
                        'start':start,'end':end,'sport':sport,'centre':centre,'trial_done_only':trial_done_only,'centre_basis':centre_basis}}
     if include_monthly_outcomes:
-        preferred = STATUS_ORDER['calls']
-        outcomes = preferred + sorted({outcome for _, outcome in outcome_totals} - set(preferred))
-
-        def outcome_row(name, counts):
-            return {'name': name, 'values': [[counts[month, outcome] for outcome in outcomes]
-                                             for month in ordered_months], 'total': sum(counts.values())}
-
-        result['monthly_outcomes'] = {
-            'months': ordered_months,
-            'outcomes': ['(blank)' if outcome == 'Not recorded' else outcome for outcome in outcomes],
-            'rows': [outcome_row(name, monthly_outcomes[name]) for name in sorted(monthly_outcomes, key=str.casefold)],
-            'totals': outcome_row('Grand total', outcome_totals),
-        }
+        result['monthly_outcomes'] = monthly_breakdown(
+            ordered_months, monthly_outcomes, outcome_totals, STATUS_ORDER['calls'])
+        connected_statuses = STATUS_ORDER['interest']
+        if not any(status == 'Not recorded' for _, status in connected_totals):
+            connected_statuses = connected_statuses[1:]
+        result['monthly_connected'] = monthly_breakdown(
+            ordered_months, monthly_connected, connected_totals, connected_statuses)
     return result
+
+
+def monthly_breakdown(months, groups, totals, preferred):
+    outcomes = preferred + sorted({outcome for _, outcome in totals} - set(preferred))
+
+    def outcome_row(name, counts):
+        return {'name': name, 'values': [[counts[month, outcome] for outcome in outcomes]
+                                         for month in months], 'total': sum(counts.values())}
+
+    return {
+        'months': months,
+        'outcomes': ['(blank)' if outcome == 'Not recorded' else outcome for outcome in outcomes],
+        'rows': [outcome_row(name, groups[name]) for name in sorted(groups, key=str.casefold)],
+        'totals': outcome_row('Grand total', totals),
+    }
