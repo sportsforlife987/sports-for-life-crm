@@ -331,25 +331,21 @@ $('flowBack').onclick = () => {
 function showDateView(basis) {
   $('flowBasis').value = basis || 'created';
   syncDateInputs();
-  for (const option of reportView.options) {
-    if (!option.value) continue;
-    option.hidden = basis === 'modified' && option.value !== 'phone-outcomes';
-    option.disabled = option.hidden;
+  const modified = basis === 'modified';
+  $('flowModifiedEmpty').hidden = !modified;
+  $('flowDateFilter').hidden = modified;
+  document.querySelector('.flowReportExports').hidden = modified;
+  if (modified) {
+    $('flowCreatedSummary').hidden = true;
+    $('flowDetailedReport').hidden = true;
   }
-  if (basis === 'modified') {
-    reportView.value = 'phone-outcomes';
-    $('flowCentreBasis').value = 'mapped';
-  }
-  $('flowDateHint').textContent = basis === 'modified'
-    ? 'Filter by Phone Call Task Modified On. Both selected dates are included in IST.'
-    : 'Presets apply immediately. Use Apply dates for a custom range. Dates are inclusive and in IST.';
   renderSaved();
   $('flowReportContent').hidden = !basis;
   $('flowDateChoices').hidden = Boolean(basis);
   $('flowIntro').hidden = Boolean(basis);
   $('flowViewLabel').textContent = basis === 'modified' ? 'Modified On' : 'Created On';
   if (!basis && filterDrawer.open) filterDrawer.close();
-  $('flowReportActions').hidden = !basis;
+  $('flowReportActions').hidden = !basis || modified;
   for (const button of dateChoices) {
     button.setAttribute('aria-pressed', String(button.dataset.basis === basis));
   }
@@ -409,7 +405,7 @@ $('flowBody').replaceChildren(body);const foot=node('tr');foot.append(node('th',
 }
 async function load({background = false} = {}) {
   const content = $('flowReportContent');
-  if (!active || content.hidden) return;
+  if (!active || content.hidden || $('flowBasis').value === 'modified') return;
   if (background && loading) { pendingReload = true; return; }
   const view = reportView.value;
   const layout = summaryLayout[view];
@@ -447,7 +443,6 @@ async function load({background = false} = {}) {
   const params = background && data ? {...data.filters} : settings();
   if (layout) Object.assign(params, {report: 'leads', layout, source: 'leadsquared', centre_basis: 'raw'});
   if (outcomeReports[view]) Object.assign(params, {report: outcomeReports[view], layout: 'status'});
-  if (params.basis === 'modified') Object.assign(params, {report: 'calls', layout: 'status', source: 'api', centre_basis: 'mapped'});
   if (view === 'registration-after-trial') params.trial_done_only = true;
   if (view === 'won-leads') Object.assign(params, {source: 'api', centre_basis: 'raw'});
   document.querySelector('#flowDetailedReport .flowSummary').hidden = params.report === 'won';
