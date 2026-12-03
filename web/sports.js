@@ -86,13 +86,9 @@ function syncDateInputs() {
   dateThrough.setCustomValidity('');
 }
 
-function resetDates(basis = $('flowBasis').value) {
+function resetDates() {
   $('flowStart').value = '2026-04-01';
-  if (basis === 'modified') {
-    $('flowEnd').value = presetDates('today')[1];
-  } else {
-    $('flowEnd').value = $('flowSource').value === 'workbook' ? '2026-11-17' : '';
-  }
+  $('flowEnd').value = indiaDay();
   syncDateInputs();
 }
 
@@ -377,7 +373,7 @@ for (const button of dateChoices) {
     $('flowReport').value = modified ? 'calls' : 'leads';
     $('flowLayout').value = modified ? 'month_status' : 'month';
     $('flowSource').value = modified ? 'api' : 'leadsquared';
-    resetDates(button.dataset.basis);
+    resetDates();
     showDateView(button.dataset.basis);
     $('flowBack').focus();
     load();
@@ -542,5 +538,5 @@ const synced=data.completed_at?new Date(data.completed_at).toLocaleString('en-IN
 window.SportsFlow={open(){if(active)return;active=true;document.body.classList.add('sportsView');$('sportsFlow').hidden=false;$('sportsTab').setAttribute('aria-pressed','true');$('masterTab').setAttribute('aria-pressed','false');$('uniqueTab').setAttribute('aria-pressed','false');showDateView(null)},close(){$('flowReportContent').removeAttribute('aria-busy');if(filterDrawer.open)filterDrawer.close();active=false;loading=false;pendingReload=false;++generation;clearTimeout(timer);document.body.classList.remove('sportsView');$('sportsFlow').hidden=true;$('sportsTab').setAttribute('aria-pressed','false')}};
 function refreshSavedChanges(){clearTimeout(savedTimer);if(document.querySelector('.flowSavedRename')){savedTimer=setTimeout(refreshSavedChanges,1500);return}refreshSaved().catch(()=>window.dispatchEvent(new CustomEvent('crm:refreshfailed')))}
 window.addEventListener('crm:datachanged',()=>{refreshSavedChanges();if(active)load({background:true})});
-$('flowFilters').onsubmit=event=>{event.preventDefault();filterDrawer.close();expanded.clear();load()};for(const id of ['flowCentreBasis','flowLayout','flowSource','flowSport','flowCentre','flowTrialOnly'])$(id).onchange=()=>{if(id==='flowSport'||id==='flowCentreBasis'||id==='flowSource')$('flowCentre').value='';if(id==='flowSource')$('flowSport').value='';expanded.clear();load()};$('flowRefresh').onclick=()=>load();$('flowReset').onclick=()=>{const basis=$('flowBasis').value,report=$('flowReport').value,source=$('flowSource').value;$('flowFilters').reset();$('flowReport').value=report;$('flowSource').value=source;resetDates(basis);showDateView(basis);expanded.clear();load()};$('flowExpand').onclick=()=>{if(!data)return;const all=data.rows.every(r=>expanded.has(r.name));expanded.clear();if(!all)for(const r of data.rows)expanded.add(r.name);paint()};controls();
+$('flowFilters').onsubmit=event=>{event.preventDefault();filterDrawer.close();expanded.clear();load()};for(const id of ['flowCentreBasis','flowLayout','flowSource','flowSport','flowCentre','flowTrialOnly'])$(id).onchange=()=>{if(id==='flowSport'||id==='flowCentreBasis'||id==='flowSource')$('flowCentre').value='';if(id==='flowSource')$('flowSport').value='';expanded.clear();load()};$('flowRefresh').onclick=()=>load();$('flowReset').onclick=()=>{const basis=$('flowBasis').value,report=$('flowReport').value,source=$('flowSource').value;$('flowFilters').reset();$('flowReport').value=report;$('flowSource').value=source;resetDates();showDateView(basis);expanded.clear();load()};$('flowExpand').onclick=()=>{if(!data)return;const all=data.rows.every(r=>expanded.has(r.name));expanded.clear();if(!all)for(const r of data.rows)expanded.add(r.name);paint()};controls();
 })();

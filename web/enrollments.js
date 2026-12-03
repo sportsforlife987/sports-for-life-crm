@@ -27,7 +27,7 @@ async function openFilter(field,button){
    order.value=sortField===field?sortDirection:'';
    order.onchange=()=>{if(!order.value)return;sortField=field;sortDirection=order.value;page=1;closeFilter();load({background:true})};
    label.append(order);box.append(label);
-   const from=node('input'),through=node('input');from.type=through.type='date';from.value=filters[field]?.from||'';through.value=filters[field]?.through||'';
+   const from=node('input'),through=node('input');from.type=through.type='date';from.value=filters[field]?.from||'';through.value=filters[field]?.through??indiaDay();
    for(const [text,input]of [['From',from],['Through',through]]){const label=node('label',text);label.append(input);box.append(label)}
    apply.onclick=()=>{if(from.value&&through.value&&from.value>through.value){message('From must be on or before Through.');return}if(from.value||through.value)filters[field]={from:from.value,through:through.value};else delete filters[field];closeFilter();filterLabel();page=1;load({background:true})};
   }else{
@@ -104,7 +104,7 @@ function setDateRange(){
  else if(preset==='lastMonth'){start.setUTCDate(1);start.setUTCMonth(start.getUTCMonth()-1);end.setUTCDate(0)}
  else if(preset==='3months'){start.setUTCDate(1);start.setUTCMonth(start.getUTCMonth()-2)}
  else if(preset==='year'){start.setUTCMonth(0,1)}
- $('enrollmentStart').value=preset==='all'?'':start.toISOString().slice(0,10);
+ $('enrollmentStart').value=['all','throughToday'].includes(preset)?'':start.toISOString().slice(0,10);
  $('enrollmentEnd').value=preset==='all'?'':end.toISOString().slice(0,10);
  page=1;closeFilter();load();
 }
@@ -114,5 +114,5 @@ $('enrollmentPrev').onclick=()=>{if(page>1){page--;load({background:true})}};$('
 $('enrollmentClear').onclick=()=>{filters={};filterLabel();closeFilter();page=1;load({background:true})};
 window.addEventListener('crm:datachanged',()=>{if(active)load({background:true})});window.addEventListener('resize',positionFilter);$('enrollmentTable').parentElement.addEventListener('scroll',positionFilter);
 document.addEventListener('click',event=>{if(!$('enrollmentColumnFilter').contains(event.target)&&!event.target.closest('.crmHeaderFilter'))closeFilter()});document.addEventListener('keydown',event=>{if(event.key==='Escape')closeFilter()});
-window.Enrollments={open(){if(active)return;active=true;document.body.classList.add('enrollmentsView');$('enrollmentsSection').hidden=false;for(const id of ['masterTab','uniqueTab','sportsTab'])$(id).setAttribute('aria-pressed','false');$('enrollmentsTab').setAttribute('aria-pressed','true');window.scrollTo({top:0});load()},close(){active=false;run++;loading=false;pending=false;refreshPending=false;closeFilter();document.body.classList.remove('enrollmentsView');$('enrollmentsSection').hidden=true;$('enrollmentsTab').setAttribute('aria-pressed','false')}};
+window.Enrollments={open(){if(active)return;active=true;document.body.classList.add('enrollmentsView');$('enrollmentsSection').hidden=false;for(const id of ['masterTab','uniqueTab','sportsTab'])$(id).setAttribute('aria-pressed','false');$('enrollmentsTab').setAttribute('aria-pressed','true');window.scrollTo({top:0});if($('enrollmentRange').value==='throughToday')setDateRange();else load()},close(){active=false;run++;loading=false;pending=false;refreshPending=false;closeFilter();document.body.classList.remove('enrollmentsView');$('enrollmentsSection').hidden=true;$('enrollmentsTab').setAttribute('aria-pressed','false')}};
 })();
