@@ -504,9 +504,13 @@ async function load({background = false} = {}) {
       const dateImport = reportDates
         ? ' Activity dates last synced: ' + new Date(reportDates).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
         : '';
+      const backfill = result.activity_backfill_pages || {};
+      const pendingSources = [['activity_dates', 'Activity dates'], ['opportunity', 'Won/Lost statuses']]
+        .filter(([key]) => key in backfill).map(([, label]) => label);
+      const pending = pendingSources.length ? ' Backfill in progress: ' + pendingSources.join(', ') + '.' : '';
       status.textContent = (result.report_count
         ? result.report_count.toLocaleString('en-IN') + ' lead numbers · Phone Call Task Modified On Month'
-        : 'No leads match the selected dates.') + lastImport + dateImport;
+        : 'No leads match the selected dates.') + lastImport + dateImport + pending;
       if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
       // Load these separately to avoid concurrent full scans of the same lead data.
       for (const report of modifiedActivityReports) {

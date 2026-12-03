@@ -106,8 +106,17 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
         if centre_basis == 'mapped' and not report_locations:
             raise ValueError('Workbook centre mapping is unavailable. Choose recorded locations.')
         completed = con.execute("SELECT value FROM sync_meta WHERE key='completed_at'").fetchone()
-        watermarks = {r[0]: r[1] for r in con.execute("SELECT key,value FROM sync_meta WHERE key IN ('phone_completed_at','trial_completed_at','registration_completed_at','payment_completed_at','enrichment_completed_at','activity_dates_completed_at','opportunity_completed_at')")}
-    return records, locations, report_locations, reference_centres, completed, watermarks
+        metadata = {r[0]: r[1] for r in con.execute("""
+            SELECT key,value FROM sync_meta WHERE key IN (
+                'phone_completed_at','trial_completed_at','registration_completed_at',
+                'payment_completed_at','enrichment_completed_at','activity_dates_completed_at','opportunity_completed_at',
+                'hosted_activity_dates_cursor','hosted_opportunity_cursor'
+            )
+        """)}
+        watermarks = {key: value for key, value in metadata.items() if key.endswith('_completed_at')}
+        progress = {key.removeprefix('hosted_').removesuffix('_cursor'): json.loads(value)['page'] - 1
+                    for key, value in metadata.items() if key.endswith('_cursor')}
+    return records, locations, report_locations, reference_centres, completed, watermarks, progress
 
 
 def pivot(report='overview', layout='status', basis='created', source='all',
@@ -145,9 +154,9 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     if workbook:
         records = workbook_records(first, last)
         centre_basis = 'mapped'
-        completed, watermarks = None, {}
+        completed, watermarks, progress = None, {}, {}
     else:
-        records, locations, report_locations, reference_centres, completed, watermarks = live_records(
+        records, locations, report_locations, reference_centres, completed, watermarks, progress = live_records(
             centre_basis, use_workbook_sport, leadsquared, opportunity_status=report == 'won',
             workbook_rules=workbook_rules, date_activity=date_activity)
     groups = defaultdict(Counter)
@@ -320,7 +329,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             'reference_centres_used':reference_used, 'centre_assignment_sources':dict(centre_sources),
             'sports':sorted(sports), 'centres':sorted(centres),
             'completed_at':completed[0] if completed else None,
-            'mapping_watermarks':watermarks, 'sync':dict(live_crm.STATE),
+            'mapping_watermarks':watermarks, 'activity_backfill_pages':progress, 'sync':dict(live_crm.STATE),
             'filters':{'report':report,'layout':layout,'basis':basis,'source':source,
                        'start':start,'end':end,'sport':sport,'centre':centre,'trial_done_only':trial_done_only,'centre_basis':centre_basis}}
     if monthly_phone or monthly_activity:
