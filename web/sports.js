@@ -279,6 +279,7 @@ function paintLeadSummary(result, view) {
   paintMonthlyBreakdown($('flowMonthlyOutcomes'), byMonth ? result.monthly_outcomes : null);
   paintMonthlyBreakdown($('flowMonthlyConnected'), byMonth ? result.monthly_connected : null);
   paintMonthlyBreakdown($('flowMonthlyTrials'), byMonth ? result.monthly_trials : null);
+  paintMonthlyBreakdown($('flowMonthlyRegistrations'), byMonth ? result.monthly_registrations : null);
   const dateVerb = basis === 'created' ? 'Created' : 'Modified';
   $('flowCreatedSummaryTitle').textContent = `Leads ${dateVerb} by ${byMonth ? 'Month' : 'Sport and Centre'}`;
   const range = start && start === end ? start : `${start || 'Earliest available'} to ${end || 'latest available'}`;
@@ -424,6 +425,7 @@ async function load({background = false} = {}) {
       $('flowMonthlyOutcomes').hidden = true;
       $('flowMonthlyConnected').hidden = true;
       $('flowMonthlyTrials').hidden = true;
+      $('flowMonthlyRegistrations').hidden = true;
       $('flowCreatedCentres').hidden = true;
     } else {
       $('flowTable').hidden = true;

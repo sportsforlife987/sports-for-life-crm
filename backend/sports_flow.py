@@ -137,6 +137,8 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     connected_totals = Counter()
     monthly_trials = defaultdict(Counter)
     trial_totals = Counter()
+    monthly_registrations = defaultdict(Counter)
+    registration_totals = Counter()
     for record in records:
         manual = str(record['lead_key']).strip().casefold().startswith('manual')
         if source in ('api', 'leadsquared') and manual or source == 'manual' and not manual:
@@ -214,6 +216,9 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             if trial != 'Not recorded':
                 monthly_trials[sport_name][month, trial] += 1
                 trial_totals[month, trial] += 1
+            if trial == 'Trail Done' and registration != 'Not recorded':
+                monthly_registrations[sport_name][month, registration] += 1
+                registration_totals[month, registration] += 1
         undated += not bool(stamp)
         if report == 'interest' and call != 'Connected':
             continue
@@ -292,6 +297,10 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         result['monthly_trials'] = monthly_breakdown(
             ordered_months, monthly_trials, trial_totals,
             [status for status in trial_statuses if status in recorded_statuses])
+        recorded_registrations = {status for _, status in registration_totals}
+        result['monthly_registrations'] = monthly_breakdown(
+            ordered_months, monthly_registrations, registration_totals,
+            [status for status in STATUS_ORDER['registrations'] if status in recorded_registrations])
     return result
 
 
