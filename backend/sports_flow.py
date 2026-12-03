@@ -117,6 +117,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     activity_field = ACTIVITY_DATE_FIELDS.get(report) if basis == 'modified' else None
     date_label = 'Created On' if basis == 'created' else DATE_LABELS.get(activity_field, 'Modified On')
     phone_task_modified = basis == 'modified' and report == 'calls'
+    monthly_phone = phone_task_modified and layout == 'month_status'
     use_workbook_sport = not (workbook or leadsquared) and (report, basis) == ('leads', 'created')
     if workbook:
         records = workbook_records(first, last)
@@ -232,6 +233,9 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             if trial == 'Trail Done' and registration != 'Not recorded':
                 monthly_registrations[sport_name][month, registration] += 1
                 registration_totals[month, registration] += 1
+        if monthly_phone and call == 'Connected':
+            monthly_connected[row_sport][month, interest] += 1
+            connected_totals[month, interest] += 1
         undated += not bool(stamp)
         if report == 'interest' and call != 'Connected':
             continue
@@ -262,7 +266,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     ordered_months = sorted(months, key=lambda x:(x == 'Undated', x))
     preferred = STATUS_ORDER.get(report, ['Leads'])
     ordered_statuses = [s for s in preferred if s in statuses] + sorted(statuses - set(preferred))
-    if phone_task_modified and layout == 'month_status':
+    if monthly_phone:
         ordered_statuses = preferred + sorted(statuses - set(preferred))
     if layout == 'status':
         if report in ('calls', 'interest', 'trials', 'won') or (report == 'registrations' and trial_done_only):
@@ -298,7 +302,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             'mapping_watermarks':watermarks, 'sync':dict(live_crm.STATE),
             'filters':{'report':report,'layout':layout,'basis':basis,'source':source,
                        'start':start,'end':end,'sport':sport,'centre':centre,'trial_done_only':trial_done_only,'centre_basis':centre_basis}}
-    if phone_task_modified and layout == 'month_status':
+    if monthly_phone:
         width = len(ordered_statuses)
 
         def monthly_row(row):
@@ -312,6 +316,8 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             'rows': [monthly_row(row) for row in rows],
             'totals': monthly_row(result['totals']),
         }
+        result['monthly_phone_connected'] = monthly_breakdown(
+            ordered_months, monthly_connected, connected_totals, STATUS_ORDER['interest'])
     if include_monthly_breakdowns:
         result['monthly_outcomes'] = monthly_breakdown(
             ordered_months, monthly_outcomes, outcome_totals, STATUS_ORDER['calls'])

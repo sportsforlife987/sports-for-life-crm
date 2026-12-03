@@ -429,6 +429,7 @@ async function load({background = false} = {}) {
     status.textContent = 'Loading matching leads…';
     if (modified) {
       $('flowMonthlyPhone').hidden = true;
+      $('flowMonthlyPhoneConnected').hidden = true;
     } else if (layout) {
       $('flowCreatedSummaryTitle').textContent = reportView.selectedOptions[0].textContent;
       $('flowCreatedSummaryScope').textContent = '';
@@ -471,6 +472,7 @@ async function load({background = false} = {}) {
     options('flowCentre', data.centres, 'All centres');
     if (modified) {
       paintMonthlyBreakdown($('flowMonthlyPhone'), result.monthly_phone_outcomes);
+      paintMonthlyBreakdown($('flowMonthlyPhoneConnected'), result.monthly_phone_connected);
       const imported = result.mapping_watermarks.phone_completed_at;
       const lastImport = imported
         ? ' Last phone activity import: ' + new Date(imported).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
