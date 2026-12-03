@@ -95,6 +95,26 @@ class SportsFlowTests(unittest.TestCase):
         self.assertEqual(self.api_pivot(report='interest', basis='modified', start='2026-11-10',
                                         end='2026-11-10')['report_count'], 1)
 
+    def test_modified_registration_month_uses_unique_leads_rules(self):
+        with live_crm.connect() as con:
+            for key, status in [('1', 'Won'), ('3', 'Lost')]:
+                payload = json.dumps({'ProspectID': 'P' + key})
+                con.execute('INSERT INTO api_records VALUES(?,?,?)', (key, '', payload))
+                con.execute('INSERT INTO opportunity_latest VALUES(?,?,?,?)',
+                            ('p' + key, 'opportunity-' + key, '', status))
+            raw_id, payload = con.execute(
+                "SELECT r.id,r.payload FROM current c JOIN raw r ON r.id=c.raw_id WHERE c.lead_key='1'"
+            ).fetchone()
+            row = json.loads(payload)
+            row['ActivityDate4'] = '2026-09-15T10:00:00'
+            con.execute('UPDATE raw SET payload=? WHERE id=?', (json.dumps(row), raw_id))
+
+        report = self.api_pivot(report='registrations', basis='modified', layout='month_status')
+        breakdown = report['monthly_registration_outcomes']
+        self.assertEqual(breakdown['months'], ['2026-09', '2026-11'])
+        self.assertEqual(breakdown['outcomes'], ['Not Interested', 'Registration Done', 'Registration Not Done'])
+        self.assertEqual(breakdown['totals']['values'], [[0, 1, 0], [1, 0, 1]])
+
     def test_created_leads_classify_activity_then_campaign_then_lead_sport(self):
         with live_crm.connect() as con:
             rid, payload = con.execute(

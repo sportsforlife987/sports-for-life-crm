@@ -73,8 +73,11 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
                                ELSE json_extract(p.payload,'$."Sports"') END AS activity_sport"""
         if phone_task_modified:
             query += ', p.rank AS task_rank'
-        if monthly_activity:
+        if monthly_activity == 'trial':
             query += f', {monthly_activity}.rank AS task_rank'
+        if monthly_activity == 'registration':
+            query += ', o.status AS opportunity_status'
+            tables_sql += f' LEFT JOIN opportunity_latest o ON o.prospect_id={prospect}'
         if opportunity_status:
             tables_sql += f" JOIN opportunity_latest o ON o.prospect_id={prospect} WHERE o.status='Won'"
         if leadsquared:
@@ -123,6 +126,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     monthly_activity = None
     if (basis, layout) == ('modified', 'month_status'):
         monthly_activity = {'trials': 'trial', 'registrations': 'registration'}.get(report)
+    workbook_registration_rules = monthly_activity == 'registration'
     use_workbook_sport = not (workbook or leadsquared) and (report, basis) == ('leads', 'created')
     if workbook:
         records = workbook_records(first, last)
@@ -162,7 +166,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
         else:
             stamp = record[basis] or ''
         row = record['workbook_row'] if workbook else None
-        if phone_task_modified or monthly_activity:
+        if phone_task_modified or monthly_activity == 'trial':
             # Task ranks are stored as CreatedOn|ModifiedOn|ActivityID.
             rank = record['task_rank'] or ''
             task_modified = rank.partition('|')[2].partition('|')[0]
@@ -190,11 +194,15 @@ def pivot(report='overview', layout='status', basis='created', source='all',
                     projection = record[f'{kind}_payload']
                     if projection:
                         row.update(json.loads(projection))
+                if workbook_registration_rules and record['opportunity_status']:
+                    row['Status8'] = record['opportunity_status']
             if leadsquared:
                 row_sport = str(api.get('mx_Sport') or '').strip() or '[No Value]'
             else:
                 if not manual:
-                    row = crm_store.unique_row(row, record['trial_done'], locations, opportunity_overrides=False)
+                    row = crm_store.unique_row(
+                        row, record['trial_done'], locations,
+                        opportunity_overrides=workbook_registration_rules)
                 if use_workbook_sport:
                     activity_sport = row.get('Sports') if manual else record['activity_sport']
                     row_sport = label(crm_store.workbook_sport(activity_sport, row.get('Source Campaign'),
