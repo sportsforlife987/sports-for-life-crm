@@ -274,26 +274,6 @@ main{max-width:1920px;padding:36px 30px 28px}
 .flowCreatedSummary > p { font-size: 13px; }
 #flowCreatedSummaryStatus:not(:empty) { margin-top: 8px; }
 #flowCreatedSummaryWrap { margin-top: 10px; }
-.flowMonthlyBreakdown { margin-top: 28px; }
-.flowMonthlyBreakdown p { margin: 0 0 10px; font-size: 13px; }
-.flowMonthlyBreakdown table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums; }
-.flowMonthlyBreakdown th, .flowMonthlyBreakdown td {
-  padding: 10px 12px;
-  white-space: nowrap;
-  text-align: right;
-  border-bottom: 1px solid var(--line);
-}
-.flowMonthlyBreakdown thead { position: sticky; top: 0; z-index: 2; }
-.flowMonthlyBreakdown thead th, .flowMonthlyBreakdown .flowMonthTotal { background: var(--surface-alt); }
-.flowMonthlyBreakdown th[scope="colgroup"] { text-align: center; border-inline-start: 1px solid var(--line); }
-.flowMonthlyBreakdown th[scope="row"], .flowMonthlyBreakdown th[rowspan]:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  text-align: left;
-  background: var(--surface);
-}
-.flowMonthlyBreakdown tfoot tr > * { background: var(--selected); font-weight: 650; }
 #flowCreatedSummaryTable { font-variant-numeric: tabular-nums; }
 #flowCreatedSummaryTable th,
 #flowCreatedSummaryTable td {

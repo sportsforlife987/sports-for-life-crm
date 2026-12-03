@@ -213,58 +213,12 @@ function paintCreatedCentres(result) {
   groups.find(group => group.name === focusedSport)?.button.focus({preventScroll: true});
 }
 
-function paintMonthlyBreakdown(section, breakdown) {
-  section.hidden = !breakdown?.rows.length;
-  if (section.hidden) return;
-  const table = section.querySelector('table');
-  const monthHeaders = node('tr');
-  const outcomeHeaders = node('tr');
-  const sport = node('th', 'Sports');
-  sport.scope = 'col';
-  sport.rowSpan = 2;
-  monthHeaders.append(sport);
-  for (const key of breakdown.months) {
-    const heading = node('th', month(key));
-    heading.colSpan = breakdown.outcomes.length + 1;
-    heading.scope = 'colgroup';
-    monthHeaders.append(heading);
-    for (const outcome of [...breakdown.outcomes, 'Month total']) {
-      const column = node('th', outcome);
-      column.scope = 'col';
-      outcomeHeaders.append(column);
-    }
-  }
-  const grandTotal = node('th', 'Grand total');
-  grandTotal.scope = 'col';
-  grandTotal.rowSpan = 2;
-  monthHeaders.append(grandTotal);
-  function outcomeRow(item) {
-    const row = node('tr');
-    const heading = node('th', item.name);
-    heading.scope = 'row';
-    row.append(heading);
-    for (const counts of item.values) {
-      for (const count of counts) row.append(node('td', count.toLocaleString('en-IN')));
-      const subtotal = node('td', counts.reduce((sum, count) => sum + count, 0).toLocaleString('en-IN'));
-      subtotal.className = 'flowMonthTotal';
-      row.append(subtotal);
-    }
-    row.append(node('td', item.total.toLocaleString('en-IN')));
-    return row;
-  }
-  table.tHead.replaceChildren(monthHeaders, outcomeHeaders);
-  table.tBodies[0].replaceChildren(...breakdown.rows.map(outcomeRow));
-  table.tFoot.replaceChildren(outcomeRow(breakdown.totals));
-}
-
 function paintLeadSummary(result, view) {
   const status = $('flowCreatedSummaryStatus');
   const wrap = $('flowCreatedSummaryWrap');
   const centreReport = $('flowCreatedCentres');
   const {start, end, basis} = result.filters;
   const byMonth = view === 'by-month';
-  paintMonthlyBreakdown($('flowMonthlyOutcomes'), byMonth ? result.monthly_outcomes : null);
-  paintMonthlyBreakdown($('flowMonthlyTrials'), byMonth ? result.monthly_trials : null);
   const dateVerb = basis === 'created' ? 'Created' : 'Modified';
   $('flowCreatedSummaryTitle').textContent = `Leads ${dateVerb} by ${byMonth ? 'Month' : 'Sport and Centre'}`;
   const range = start && start === end ? start : `${start || 'Earliest available'} to ${end || 'latest available'}`;
@@ -407,8 +361,6 @@ async function load({background = false} = {}) {
       $('flowCreatedSummaryTitle').textContent = reportView.selectedOptions[0].textContent;
       $('flowCreatedSummaryScope').textContent = '';
       $('flowCreatedSummaryWrap').hidden = true;
-      $('flowMonthlyOutcomes').hidden = true;
-      $('flowMonthlyTrials').hidden = true;
       $('flowCreatedCentres').hidden = true;
     } else {
       $('flowTable').hidden = true;
