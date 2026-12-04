@@ -283,6 +283,9 @@ function paintLeadSummary(result, view) {
   const centreReport = $('flowCreatedCentres');
   const {start, end, basis} = result.filters;
   const byMonth = view === 'by-month';
+  const total = $('flowCreatedLeadTotal');
+  total.querySelector('strong').textContent = result.report_count.toLocaleString('en-IN');
+  total.hidden = !result.report_count;
   paintMonthlyBreakdown($('flowMonthlyOutcomes'), byMonth ? result.monthly_outcomes : null);
   paintMonthlyBreakdown($('flowMonthlyConnected'), byMonth ? result.monthly_connected : null);
   paintMonthlyBreakdown($('flowMonthlyTrials'), byMonth ? result.monthly_trials : null);
@@ -479,6 +482,7 @@ async function load({background = false} = {}) {
         $(report.status).textContent = 'Loading matching ' + report.report + '…';
       }
     } else if (layout) {
+      $('flowCreatedLeadTotal').hidden = true;
       $('flowCreatedSummaryTitle').textContent = reportView.selectedOptions[0].textContent;
       $('flowCreatedSummaryScope').textContent = '';
       $('flowCreatedSummaryWrap').hidden = true;
