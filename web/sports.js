@@ -420,9 +420,22 @@ for(const sport of data.rows){const tr=node('tr');tr.className='flowSportRow';co
 $('flowBody').replaceChildren(body);const foot=node('tr');foot.append(node('th','Grand total'));values(foot,data.totals);$('flowFoot').replaceChildren(foot);$('flowExpand').textContent=data.rows.length&&data.rows.every(r=>expanded.has(r.name))?'Collapse all centres':'Expand all centres';$('flowExpand').disabled=data.rows.length===0;
 }
 const modifiedActivityReports = [
-  {kind: 'trial', report: 'trials', table: 'flowMonthlyTrialStatus', status: 'flowModifiedTrialStatus'},
-  {kind: 'registration', report: 'registrations', table: 'flowMonthlyRegistrationStatus', status: 'flowModifiedRegistrationStatus'},
+  {kind: 'trial', report: 'trials', table: 'flowMonthlyTrialStatus', status: 'flowModifiedTrialStatus', title: 'flowModifiedTrialTitle'},
+  {kind: 'registration', report: 'registrations', table: 'flowMonthlyRegistrationStatus', status: 'flowModifiedRegistrationStatus', title: 'flowModifiedRegistrationTitle'},
 ];
+const syncDateFormat = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+function showSyncDate(title, stamp){
+  const heading = $(title);
+  heading.querySelector('.flowSyncDate')?.remove();
+  const date = stamp ? new Date(stamp) : null;
+  const time = date && !Number.isNaN(date.getTime());
+  const label = node(time ? 'time' : 'span', time ? `Synced through ${syncDateFormat.format(date)} IST` : 'No completed sync recorded');
+  label.className = 'flowSyncDate';
+  if (time) label.dateTime = stamp;
+  heading.append(label);
+}
 
 async function load({background = false} = {}) {
   const content = $('flowReportContent');
@@ -511,10 +524,9 @@ async function load({background = false} = {}) {
     if (monthlyModified) {
       paintMonthlyBreakdown($('flowMonthlyPhone'), result.monthly_phone_outcomes);
       paintMonthlyBreakdown($('flowMonthlyPhoneConnected'), result.monthly_phone_connected);
-      const imported = result.mapping_watermarks.phone_completed_at;
-      const lastImport = imported
-        ? ' Last phone activity import: ' + new Date(imported).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
-        : ' No completed phone activity import is recorded.';
+      for (const title of ['flowModifiedTitle', 'flowModifiedConnectedTitle']) {
+        showSyncDate(title, result.mapping_watermarks.phone_completed_at);
+      }
       const reportDates = result.mapping_watermarks.activity_dates_completed_at;
       const dateImport = reportDates
         ? ' Activity dates last synced: ' + new Date(reportDates).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
@@ -525,7 +537,7 @@ async function load({background = false} = {}) {
       const pending = pendingSources.length ? ' Backfill in progress: ' + pendingSources.join(', ') + '.' : '';
       status.textContent = (result.report_count
         ? result.report_count.toLocaleString('en-IN') + ' lead numbers · Phone Call Task Modified On Month'
-        : 'No leads match the selected dates.') + lastImport + dateImport + pending;
+        : 'No leads match the selected dates.') + dateImport + pending;
       if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
       // Load these separately to avoid concurrent full scans of the same lead data.
       for (const report of modifiedActivityReports) {
@@ -540,18 +552,17 @@ async function load({background = false} = {}) {
         }
         if (run !== generation) return;
         paintMonthlyBreakdown($(report.table), activity['monthly_' + report.kind + '_outcomes']);
-        const stamp = activity.mapping_watermarks[report.kind + '_completed_at'];
-        const freshness = stamp
-          ? ' Last ' + report.kind + ' activity import: ' + new Date(stamp).toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'}) + ' IST.'
-          : ' No completed ' + report.kind + ' activity import is recorded.';
+        showSyncDate(report.title, activity.mapping_watermarks[report.kind + '_completed_at']);
         activityStatus.textContent = (activity.report_count
           ? activity.report_count.toLocaleString('en-IN') + ' lead numbers.'
-          : 'No saved ' + report.report + ' match the selected dates.') + freshness;
+          : 'No saved ' + report.report + ' match the selected dates.');
       }
       return;
     }
     if (modifiedDetail) {
       $('flowReportTitle').textContent = reportView.selectedOptions[0].textContent;
+      const feed = {calls: 'phone', interest: 'phone', trials: 'trial', registrations: 'registration'}[modifiedDetail];
+      showSyncDate('flowReportTitle', result.mapping_watermarks[feed + '_completed_at']);
       $('flowScope').textContent = `${result.report_count.toLocaleString('en-IN')} lead numbers · ${result.date_label}`;
       $('flowCoverage').textContent = '';
       $('flowEmpty').hidden = result.report_count > 0;

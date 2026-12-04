@@ -632,3 +632,4 @@ main {
 .railSourceFull{display:var(--nav-label)}
 .sidebar:is(.expanded,:has(:focus-visible)) .railSourceShort{display:none}
 @media(hover:hover) and (pointer:fine){.sidebar:hover .railSourceShort{display:none}}
+.flowSyncDate{display:inline-block;margin-inline-start:12px;color:var(--muted);font-size:12px;font-weight:500;line-height:1.5;vertical-align:middle}
