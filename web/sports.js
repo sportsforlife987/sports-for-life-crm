@@ -11,7 +11,7 @@ async function savedRequest(url,options){const response=await fetch(url,options)
 function panel(id,open){$(id).hidden=!open;$(id==='flowSavedPanel'?'flowSavedToggle':'flowSaveToggle').setAttribute('aria-expanded',String(open))}
 function renderSaved(){
 const basis=$('flowBasis').value, label=basis==='created'?'Created On':'Modified On';
-const matching=saved.filter(report=>report.settings.basis===basis && (basis==='created' || report.settings.report==='calls'));
+const matching=saved.filter(report=>report.settings.basis===basis && (basis==='created' || report.settings.report==='calls' || (Object.values(modifiedDetailReports).includes(report.settings.report) && report.settings.layout==='status')));
 const list=$('flowSavedList');
 list.replaceChildren();
 $('flowSavedTitle').textContent=`Saved reports · ${label}`;
@@ -42,6 +42,12 @@ if (savedSettings.layout === 'status' && savedSettings.source === 'api' && saved
     (savedSettings.report !== 'registrations' || savedSettings.trial_done_only)) {
   reportView.value = Object.keys(outcomeReports).find(view => outcomeReports[view] === savedSettings.report) || reportView.value;
 }
+if (savedSettings.basis === 'modified' && savedSettings.report === 'calls' && savedSettings.layout === 'status') {
+  reportView.value = 'phone-by-centre';
+}
+if (savedSettings.basis === 'modified' && savedSettings.report === 'registrations' && savedSettings.layout === 'status' && !savedSettings.trial_done_only) {
+  reportView.value = 'registration-by-centre';
+}
 const ids={centre_basis:'flowCentreBasis',report:'flowReport',layout:'flowLayout',basis:'flowBasis',source:'flowSource',sport:'flowSport',centre:'flowCentre',start:'flowStart',end:'flowEnd'};for(const [key,id]of Object.entries(ids)){const input=$(id),value=report.settings[key]??(key==='centre_basis'?'raw':'');if(input.tagName==='SELECT'&&![...input.options].some(o=>o.value===value))input.add(new Option(value,value));input.value=value} showDateView(report.settings.basis);$('flowTrialOnly').checked=report.settings.trial_done_only;expanded.clear();for(const name of report.expanded)expanded.add(name);$('flowSaveName').value=report.name;$('flowSaveUpdate').hidden=false;$('flowSavedMessage').textContent=`Opened “${report.name}”. Showing current synced values.`;panel('flowSaveForm',false);load()}
 async function saveCurrent(update){if(!$('flowSaveForm').reportValidity())return;const buttons=[$('flowSaveNew'),$('flowSaveUpdate')];buttons.forEach(b=>b.disabled=true);try{if(!data)throw Error('Apply filters and wait for the report before saving.');const report=await savedRequest('/api/crm/sports-reports'+(update?'/'+selectedId:''),{method:update?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('flowSaveName').value,settings:data.filters,expanded:[...expanded]})});selectedId=report.id;$('flowSaveUpdate').hidden=false;await refreshSaved();panel('flowSaveForm',false);panel('flowSavedPanel',true);$('flowSavedMessage').textContent=`“${report.name}” saved. Its values use the latest synced data.`}catch(e){$('flowSavedMessage').textContent=e.message}finally{buttons.forEach(b=>b.disabled=false)}}
 async function exportReport(format){
@@ -58,7 +64,8 @@ refreshSaved().catch(e=>{$('flowSavedMessage').textContent=e.message});
 const dateChoices = [$('flowViewCreated'), $('flowViewModified')];
 const reportView = $('flowReportView');
 const summaryLayout = {'by-month': 'month', 'by-centre': 'status'};
-const outcomeReports = {'phone-outcomes': 'calls', 'connected-outcomes': 'interest', 'trial-outcomes': 'trials', 'registration-after-trial': 'registrations', 'won-leads': 'won'};
+const outcomeReports = {'phone-outcomes': 'calls', 'phone-by-centre': 'calls', 'connected-outcomes': 'interest', 'trial-outcomes': 'trials', 'registration-after-trial': 'registrations', 'registration-by-centre': 'registrations', 'won-leads': 'won'};
+const modifiedDetailReports = {'phone-by-centre': 'calls', 'connected-outcomes': 'interest', 'trial-outcomes': 'trials', 'registration-by-centre': 'registrations'};
 reportView.onchange = () => {
   const outcomeReport = outcomeReports[reportView.value];
   $('flowReport').value = outcomeReport || 'leads';
@@ -334,10 +341,16 @@ function showDateView(basis) {
   const modified = basis === 'modified';
   for (const option of reportView.options) {
     if (!option.value) continue;
-    option.hidden = modified && option.value !== 'phone-outcomes';
+    option.hidden = modified ? option.value !== 'phone-outcomes' && !modifiedDetailReports[option.value] : ['phone-by-centre', 'registration-by-centre'].includes(option.value);
     option.disabled = option.hidden;
+    if (option.value === 'connected-outcomes') {
+      option.textContent = modified ? 'Connected outcomes by sport and centre' : 'Connected outcomes';
+    }
+    if (option.value === 'trial-outcomes') {
+      option.textContent = modified ? 'Trial status by sport and centre' : 'Trial outcomes';
+    }
   }
-  if (modified) reportView.value = 'phone-outcomes';
+  if (modified && reportView.selectedOptions[0]?.disabled) reportView.value = 'phone-outcomes';
   $('flowDateHint').textContent = modified
     ? 'Dates use each activity’s date, or the lead’s Modified On date when the activity date is blank. Both dates are inclusive in IST.'
     : 'Presets apply immediately. Use Apply dates for a custom range. Dates are inclusive and in IST.';
@@ -417,22 +430,24 @@ async function load({background = false} = {}) {
   if (background && loading) { pendingReload = true; return; }
   const view = reportView.value;
   const modified = $('flowBasis').value === 'modified';
+  const modifiedDetail = modified ? modifiedDetailReports[view] : undefined;
+  const monthlyModified = modified && !modifiedDetail;
   const layout = summaryLayout[view];
   const summary = $('flowCreatedSummary');
   const detailed = $('flowDetailedReport');
-  const status = $(modified ? 'flowModifiedStatus' : layout ? 'flowCreatedSummaryStatus' : 'flowStatus');
-  const wrap = modified ? $('flowMonthlyPhone').querySelector('.flowTableWrap') : layout
+  const status = $(monthlyModified ? 'flowModifiedStatus' : layout ? 'flowCreatedSummaryStatus' : 'flowStatus');
+  const wrap = monthlyModified ? $('flowMonthlyPhone').querySelector('.flowTableWrap') : layout
     ? (view === 'by-month' ? $('flowCreatedSummaryWrap') : $('flowCreatedCentresTable').parentElement)
     : $('flowTable').parentElement;
   const {scrollLeft, scrollTop} = wrap;
-  $('flowModifiedReport').hidden = !modified;
+  $('flowModifiedReport').hidden = !monthlyModified;
   summary.hidden = modified || !layout;
-  detailed.hidden = modified || Boolean(layout);
+  detailed.hidden = monthlyModified || Boolean(layout);
   if (!background) {
     data = null;
     controls();
     status.textContent = 'Loading matching leads…';
-    if (modified) {
+    if (monthlyModified) {
       $('flowMonthlyPhone').hidden = true;
       $('flowMonthlyPhoneConnected').hidden = true;
       for (const report of modifiedActivityReports) {
@@ -465,7 +480,7 @@ async function load({background = false} = {}) {
   if (view === 'registration-after-trial') params.trial_done_only = true;
   if (view === 'won-leads') Object.assign(params, {source: 'api', centre_basis: 'raw'});
   if (modified) Object.assign(params, {
-    report: 'calls', layout: 'month_status', source: 'api', centre_basis: 'raw', sport: '', centre: '',
+    report: modifiedDetail || 'calls', layout: modifiedDetail ? 'status' : 'month_status', source: 'api', centre_basis: 'raw', sport: '', centre: '', trial_done_only: false,
   });
   document.querySelector('#flowDetailedReport .flowSummary').hidden = params.report === 'won';
   loading = true;
@@ -493,7 +508,7 @@ async function load({background = false} = {}) {
     data = result;
     options('flowSport', data.sports, 'All sports');
     options('flowCentre', data.centres, 'All centres');
-    if (modified) {
+    if (monthlyModified) {
       paintMonthlyBreakdown($('flowMonthlyPhone'), result.monthly_phone_outcomes);
       paintMonthlyBreakdown($('flowMonthlyPhoneConnected'), result.monthly_phone_connected);
       const imported = result.mapping_watermarks.phone_completed_at;
@@ -533,6 +548,26 @@ async function load({background = false} = {}) {
           ? activity.report_count.toLocaleString('en-IN') + ' lead numbers.'
           : 'No saved ' + report.report + ' match the selected dates.') + freshness;
       }
+      return;
+    }
+    if (modifiedDetail) {
+      $('flowReportTitle').textContent = reportView.selectedOptions[0].textContent;
+      $('flowScope').textContent = `${result.report_count.toLocaleString('en-IN')} lead numbers · ${result.date_label}`;
+      $('flowCoverage').textContent = '';
+      $('flowEmpty').hidden = result.report_count > 0;
+      $('flowTable').hidden = result.report_count === 0;
+      for (const [id, key] of [['flowLeads', 'leads'], ['flowConnected', 'connected'], ['flowTrials', 'trials_done'], ['flowRegistered', 'registrations_done']]) {
+        $(id).textContent = (result.summary[key] || 0).toLocaleString('en-IN');
+      }
+      const scope = {
+        calls: 'Counts the latest saved phone outcome by sport and recorded centre. A blank outcome has no recorded call outcome.',
+        interest: 'Includes only leads whose saved Lead Outcome is Connected. Groups their connected outcomes by sport and recorded centre.',
+        trials: 'Counts leads with a saved trial status by sport and recorded centre. Uses the lead’s Modified On date when the trial date is blank.',
+        registrations: 'Counts registration outcomes by sport and recorded centre, including blank outcomes. Uses the lead’s Modified On date when the registration task date is blank.',
+      };
+      status.textContent = scope[modifiedDetail];
+      paint();
+      if (background) { wrap.scrollLeft = scrollLeft; wrap.scrollTop = scrollTop; }
       return;
     }
     if (layout) {
@@ -575,7 +610,7 @@ const synced=data.completed_at?new Date(data.completed_at).toLocaleString('en-IN
   } catch (error) {
     if (run !== generation) return;
     status.textContent = error.message;
-    if (modified && !background) {
+    if (monthlyModified && !background) {
       for (const report of modifiedActivityReports) $(report.status).textContent = 'Use Refresh report to retry.';
     }
     if (background) window.dispatchEvent(new CustomEvent('crm:refreshfailed'));

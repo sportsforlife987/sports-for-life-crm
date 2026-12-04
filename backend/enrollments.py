@@ -247,8 +247,15 @@ def query(start='2026-10-01', end='2026-10-31', q='', sport='', centre='', page=
     sport_counts = Counter(str(r.get('Sports') or '').strip() or '(Blank)' for r in rows)
     centre_counts = Counter(str(r.get('Coaching Center Location') or '').strip() or '(Blank)' for r in rows)
     pairs = Counter((str(r.get('Sports') or '').strip() or '(Blank)', str(r.get('Coaching Center Location') or '').strip() or '(Blank)') for r in rows)
+    daily = {}
+    for row in rows:
+        paid_day = str(row.get('Paid At') or '')[:10]
+        if paid_day:
+            sport_name = str(row.get('Sports') or '').strip() or '(Blank)'
+            daily.setdefault(paid_day, Counter())[sport_name] += 1
     reports = {
         'sports': [{'name': name, 'count': count} for name,count in sorted(sport_counts.items())],
+        'daily': [{'date': day, 'counts': counts} for day, counts in sorted(daily.items())],
         'centres': [{'name': name, 'count': count} for name,count in sorted(centre_counts.items())],
         'pivot': [{'name': name, 'count': count, 'centres': [{'name': centre, 'count': number} for (sport,centre),number in sorted(pairs.items()) if sport == name]} for name,count in sorted(sport_counts.items())]
     }

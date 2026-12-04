@@ -157,6 +157,7 @@ def ingest(rows, batch, connection=None):
                         (key, digest, json.dumps(source, ensure_ascii=False)))
             added += 1
         con.execute('UPDATE batches SET rows=rows+? WHERE id=?', (added, batch))
+    return added
 
 
 def sync_phone_calls(keys, call, started):
@@ -586,7 +587,8 @@ def hosted_step(keys, call, normalize, *, force=False):
             if 'batch' not in cursor:
                 cursor['batch'] = con.execute('INSERT INTO batches(name,imported_at,rows) VALUES(?,?,0)',
                     ('Hosted LeadSquared sync', now.astimezone(crm_store.IST).isoformat())).lastrowid
-            ingest(rows, cursor['batch'], connection=con)
+            changed = ingest(rows, cursor['batch'], connection=con)
+            print(f'Hosted lead sync page {page}: fetched={len(rows)} changed={changed}', flush=True)
         if len(rows) < HOSTED_PAGE_SIZE or (total is not None and page * HOSTED_PAGE_SIZE >= total):
             con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('lead_sync_completed_at', cursor['started']))
             con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('completed_at', datetime.now(timezone.utc).isoformat()))

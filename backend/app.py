@@ -526,7 +526,7 @@ def leads(request: Request, start: str, end: str, source: str = "sample", page: 
             "limit_reached": more and page == 50, "page": page}
 
 
-def main():
+def main(*, port=8000):
     from threading import Event, Thread
 
     import uvicorn
@@ -538,9 +538,9 @@ def main():
                name="metabase-enrollment-mail", daemon=True).start()
         Thread(target=fetch_metabase_enrollments.run_hourly, args=(stop_mail, referral_spend.run_once),
                name="metabase-referral-spend-mail", daemon=True).start()
-    print("Open http://127.0.0.1:8000 in your browser. Press Ctrl+C to stop.")
+    print(f"Open http://127.0.0.1:{port} in your browser. Press Ctrl+C to stop.")
     try:
-        uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False)
+        uvicorn.run(app, host="127.0.0.1", port=port, access_log=False)
     finally:
         stop_mail.set()
 

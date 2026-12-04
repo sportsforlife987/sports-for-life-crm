@@ -1,8 +1,8 @@
 /* Workbook/Metabase enrollments. Local database reads never start LeadSquared. */
 (function(){
 const $=id=>document.getElementById(id);
-let reportView='centres',reportData=null;
 let sortField='Enrollment Date',sortDirection='desc';
+let paidReport=null;
 let active=false,page=1,pages=1,run=0,loading=false,pending=false,applied=null,filters={},editKey=null,anchor=null,column=null,filterRun=0,refreshPending=false;
 function node(tag,text){const element=document.createElement(tag);if(text!==undefined)element.textContent=text;return element}
 function settings(){return {start:$('enrollmentStart').value,end:$('enrollmentEnd').value,sport:$('enrollmentSport').value,centre:$('enrollmentCentre').value,q:$('enrollmentSearch').value}}
@@ -42,22 +42,66 @@ async function openFilter(field,button){
   footer.append(clear,apply);box.append(footer);positionFilter();
  }catch(error){if(generation===filterRun)box.append(node('p',error.message))}
 }
-function renderReport(){
- if(!reportData)return;
- const box=$('enrollmentReportResult');box.replaceChildren();
- const table=node('table'),head=node('thead'),header=node('tr');header.append(node('th',reportView==='sports'?'Sport':reportView==='centres'?'Centre':'Sport / Centre'),node('th','Enrollment count'));head.append(header);table.append(head);
- const body=node('tbody');
- function row(name,count,kind=''){const tr=node('tr');tr.className=kind;tr.append(node('th',name),node('td',count.toLocaleString()));body.append(tr)}
- for(const item of reportData.reports[reportView]){
-  row(item.name,item.count,reportView==='pivot'?'enrollmentSubtotal':'');
-  if(reportView==='pivot')for(const centre of item.centres)row(centre.name,centre.count,'enrollmentCentreRow');
+function dailyReport(days){
+ const totals=new Map();
+ for(const {counts} of days)for(const [sport,count] of Object.entries(counts)){
+  totals.set(sport,(totals.get(sport)||0)+count);
  }
- if(!reportData.total)row('No enrollments match these filters.',0);
- row('Grand total',reportData.total,'enrollmentGrandTotal');table.append(body);box.append(table);
- $('enrollmentReportScope').textContent=`${applied.start||'All saved dates'}${applied.end?' through '+applied.end:''} · ${reportData.total.toLocaleString()} enrollment rows · Same filters as the table above · Paid At / India time`;
- for(const button of document.querySelectorAll('[data-enrollment-report]')){const selected=button.dataset.enrollmentReport===reportView;button.setAttribute('aria-pressed',String(selected));button.classList.toggle('secondary',!selected)}
+ const sports=[...totals.keys()].sort((a,b)=>a.localeCompare(b,'en-IN'));
+ const table=node('table');
+ table.className='enrollmentDailyReport';
+ table.createCaption().textContent='By date and sport';
+ const head=table.createTHead().insertRow();
+ for(const label of ['Paid At',...sports,'Grand total']){
+  const cell=node('th',label);cell.scope='col';head.append(cell);
+ }
+ function addRow(section,label,counts,showZero){
+  const row=section.insertRow(),heading=node('th',label);
+  heading.scope='row';row.append(heading);
+  const values=sports.map(sport=>counts.get(sport)||0);
+  for(const count of values)row.append(node('td',count||showZero?count.toLocaleString('en-IN'):''));
+  row.append(node('td',values.reduce((sum,count)=>sum+count,0).toLocaleString('en-IN')));
+  return row;
+ }
+ const body=table.createTBody();
+ for(const day of days)addRow(body,day.date.split('-').reverse().join('-'),new Map(Object.entries(day.counts)),false);
+ addRow(table.createTFoot(),'Grand total',totals,true).className='enrollmentGrandTotal';
+ return table;
 }
-for(const button of document.querySelectorAll('[data-enrollment-report]'))button.onclick=()=>{reportView=button.dataset.enrollmentReport;renderReport()};
+function renderReport(){
+ if(!paidReport)return;
+ const {data,range}=paidReport;
+ const {start,end}=range;
+ const dates=start&&end?`${start} through ${end}`:start?`From ${start}`:end?`Through ${end}`:'All saved dates';
+ $('enrollmentReportScope').textContent=`${dates} · Paid At, IST`;
+ function row(name,count,kind=''){
+  const tr=node('tr'),label=node('th',name);
+  label.scope='row';tr.className=kind;
+  tr.append(label,node('td',count.toLocaleString('en-IN')));
+  return tr;
+ }
+ function table(title,group,items){
+  const result=node('table'),head=result.createTHead(),header=head.insertRow(),body=result.createTBody();
+  result.createCaption().textContent=title;
+  for(const label of [group,'Count of Paid At']){
+   const cell=node('th',label);cell.scope='col';header.append(cell);
+  }
+  for(const item of items){
+   body.append(row(item.name,item.count,item.centres?'enrollmentSubtotal':''));
+   for(const centre of item.centres||[])body.append(row(centre.name,centre.count,'enrollmentCentreRow'));
+  }
+  const total=items.reduce((sum,item)=>sum+item.count,0);
+  result.createTFoot().append(row('Grand total',total,'enrollmentGrandTotal'));
+  return result;
+ }
+ const select=$('enrollmentReportView');
+ const headings={pivot:'Sport / Centre',sports:'Sport'};
+ const report=select.value==='daily'?dailyReport(data.reports.daily):
+  table(select.selectedOptions[0].textContent,headings[select.value],data.reports[select.value]);
+ const result=$('enrollmentReportResult');
+ result.replaceChildren(...(data.total?[report]:[node('p','No paid enrollments match these filters.'),report]));
+}
+$('enrollmentReportView').addEventListener('change',renderReport);
 async function load({background=false}={}){
  if(!active)return;if(background&&loading){pending=true;return}if(background&&!$('enrollmentColumnFilter').hidden){refreshPending=true;return}
  if(!background)applied=settings();if(!applied)applied=settings();loading=true;const generation=++run,wrap=$('enrollmentTable').parentElement,left=wrap.scrollLeft,top=wrap.scrollTop;
@@ -65,7 +109,7 @@ async function load({background=false}={}){
  try{
   const data=await request('/api/enrollments?'+new URLSearchParams({...applied,page,sort:sortField,direction:sortDirection,filters:JSON.stringify(filters)}));if(generation!==run)return;
   if(background&&!$('enrollmentColumnFilter').hidden){refreshPending=true;return}
-  page=data.page;pages=data.pages;reportData=data;renderReport();
+  page=data.page;pages=data.pages;paidReport={data,range:applied};renderReport();
   choices('enrollmentSport',data.sports,'All sports');choices('enrollmentCentre',data.centres,'All centres');
   for(const [id,values]of [['enrollmentSportList',data.sports],['enrollmentCentreList',data.centres]])$(id).replaceChildren(...values.map(value=>{const option=node('option');option.value=value;return option}));
   const head=node('tr');for(const field of data.columns){const th=node('th'),button=node('button');button.type='button';button.className='crmHeaderFilter'+(filters[field]?' isFiltered':'');button.setAttribute('aria-label','Filter enrollments '+field);button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-expanded','false');button.append(funnel());button.onclick=()=>openFilter(field,button);th.append(node('span',field+(field===sortField?(sortDirection==='asc'?' ↑':' ↓'):'')),button);head.append(th)}$('enrollmentHead').replaceChildren(head);

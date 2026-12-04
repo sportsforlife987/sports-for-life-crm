@@ -51,7 +51,8 @@ def workbook_records(first, last):
         return records
 
 
-def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportunity_status=False, workbook_rules=False, date_activity=None):
+def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportunity_status=False,
+                 workbook_rules=False, date_activity=None, basis='created', first='', last=''):
     live_crm.initialize()
     with live_crm.connect(snapshot=True) as con:
         con.execute('BEGIN')
@@ -90,11 +91,26 @@ def live_records(centre_basis, use_workbook_sport, leadsquared=False, *, opportu
         if workbook_rules:
             query += ', o.status AS opportunity_status'
             tables_sql += f' LEFT JOIN opportunity_latest o ON o.prospect_id={prospect}'
+        conditions = []
+        parameters = []
         if opportunity_status:
-            tables_sql += f" JOIN opportunity_latest o ON o.prospect_id={prospect} WHERE o.status='Won'"
+            tables_sql += f' JOIN opportunity_latest o ON o.prospect_id={prospect}'
+            conditions.append("o.status='Won'")
+        # These reports use the stored lead timestamp directly. Activity reports
+        # and raw LeadSquared reports still resolve their timestamps in Python.
+        if not leadsquared and not date_activity:
+            timestamp = 'r.created' if basis == 'created' else 'r.modified'
+            if first:
+                conditions.append(f'{timestamp} >= ?')
+                parameters.append(first)
+            if last:
+                conditions.append(f"{timestamp} <> '' AND {timestamp} < ?")
+                parameters.append(last)
+        if conditions:
+            tables_sql += ' WHERE ' + ' AND '.join(conditions)
         if leadsquared:
             tables_sql += ' ORDER BY a.lead_key'
-        records = con.execute(query + tables_sql).fetchall()
+        records = con.execute(query + tables_sql, parameters).fetchall()
         locations = {r[0]: r[1] for r in con.execute('SELECT source,target FROM locations')}
         tables = con.table_names() if getattr(con, 'dialect', 'sqlite') == 'postgres' else set()
         if 'sports_locations' not in tables:
@@ -145,6 +161,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     date_activity = {'calls': 'phone', 'interest': 'phone', 'trials': 'trial',
                      'registrations': 'registration'}.get(report) if basis == 'modified' else None
     monthly_phone = date_activity == 'phone' and report == 'calls' and layout == 'month_status'
+    registration_by_centre = date_activity == 'registration' and layout == 'status' and not trial_done_only
     workbook_rules = leadsquared or (source == 'api' and report in ('calls', 'interest', 'trials', 'registrations')
                                      and (basis == 'created' or layout == 'month_status'))
     monthly_activity = None
@@ -158,7 +175,7 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     else:
         records, locations, report_locations, reference_centres, completed, watermarks, progress = live_records(
             centre_basis, use_workbook_sport, leadsquared, opportunity_status=report == 'won',
-            workbook_rules=workbook_rules, date_activity=date_activity)
+            workbook_rules=workbook_rules, date_activity=date_activity, basis=basis, first=first, last=last)
     groups = defaultdict(Counter)
     children = defaultdict(lambda: defaultdict(Counter))
     totals = Counter()
@@ -271,7 +288,8 @@ def pivot(report='overview', layout='status', basis='created', source='all',
             continue
         if report == 'trials' and trial == 'Not recorded':
             continue
-        if report == 'registrations' and (registration == 'Not recorded' or trial_done_only and trial != 'Trail Done'):
+        if report == 'registrations' and ((registration == 'Not recorded' and not registration_by_centre)
+                                          or (trial_done_only and trial != 'Trail Done')):
             continue
         status = {'overview':'Leads', 'leads':'Leads', 'calls':call, 'interest':interest,
                   'trials':trial, 'registrations':registration, 'won':'Won'}[report]
@@ -301,10 +319,13 @@ def pivot(report='overview', layout='status', basis='created', source='all',
     if layout == 'status':
         if report in ('calls', 'interest', 'trials', 'won') or (report == 'registrations' and trial_done_only):
             ordered_statuses = preferred + sorted(statuses - set(preferred))
+        if registration_by_centre:
+            ordered_statuses = ['Not recorded', *preferred] + sorted(statuses - set(preferred) - {'Not recorded'})
         labels = {
             'calls': {'Not recorded': '(blank)' if date_activity == 'phone' else 'No call outcome recorded'},
             'interest': {'Not recorded': 'No connected outcome recorded'},
             'trials': {'Trail Done': 'Trial Done', 'Trail Rescheduled': 'Trial Rescheduled'},
+            'registrations': {'Not recorded': '(blank)'},
         }.get(report, {})
         columns = [{'key':s,'label':labels.get(s, s),'group':''}
                    for s in (OVERVIEW if report == 'overview' else ordered_statuses)]
