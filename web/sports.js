@@ -290,6 +290,13 @@ function paintLeadSummary(result, view) {
   const dateVerb = basis === 'created' ? 'Created' : 'Modified';
   $('flowCreatedSummaryTitle').textContent = `Leads ${dateVerb} by ${byMonth ? 'Month' : 'Sport and Centre'}`;
   showSyncDate('flowCreatedSummaryTitle', result.completed_at);
+  if (byMonth) {
+    const {phone_completed_at, trial_completed_at, registration_completed_at} = result.mapping_watermarks;
+    showSyncDate('flowMonthlyOutcomesTitle', phone_completed_at);
+    showSyncDate('flowMonthlyConnectedTitle', phone_completed_at);
+    showSyncDate('flowMonthlyTrialsTitle', trial_completed_at);
+    showSyncDate('flowMonthlyRegistrationsTitle', earliestSync(trial_completed_at, registration_completed_at));
+  }
   const range = start && start === end ? start : `${start || 'Earliest available'} to ${end || 'latest available'}`;
   $('flowCreatedSummaryScope').textContent = `LeadSquared Sport field${byMonth ? '' : ' · Mapped centres'} · ${range} · ${result.date_label} in IST`;
   wrap.hidden = !byMonth || !result.rows.length;
@@ -427,6 +434,9 @@ const modifiedActivityReports = [
 const syncDateFormat = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
 });
+function earliestSync(...stamps){
+  return stamps.every(Boolean) ? stamps.reduce((oldest, stamp) => new Date(stamp) < new Date(oldest) ? stamp : oldest) : null;
+}
 function showSyncDate(title, stamp){
   const heading = $(title);
   heading.querySelector('.flowSyncDate')?.remove();
@@ -590,6 +600,7 @@ async function load({background = false} = {}) {
     for(const [id,key]of [['flowLeads','leads'],['flowConnected','connected'],['flowTrials','trials_done'],['flowRegistered','registrations_done']])$(id).textContent=(data.summary[key]||0).toLocaleString();$('flowReportTitle').textContent=view==='registration-after-trial'?'Registration after trial':names[params.report];const workbook=params.source==='workbook';const description=workbook?'Master CRM workbook rows':(params.source==='api'||params.source==='leadsquared')?'API leads':params.source==='manual'?'manual records':'API and manual records';$('flowScope').textContent=`${data.report_count.toLocaleString()} ${workbook?"":"unique "}${description} · ${params.start||'Earliest available'} to ${params.end||'latest available'} · ${data.date_label} in IST · ${params.centre_basis==='mapped'?'Workbook mapped centres':'Recorded locations'}`;
 const notes={leads:'One count per distinct Lead Number, grouped by sport and centre. Excel row counts may include repeated Lead Numbers.',overview:'Measures can overlap. Expand a sport to inspect its centres.',calls:'Counts lead numbers by latest saved phone call outcome.',interest:'Only leads whose recorded Lead Outcome is Connected are included.',trials:'Only leads with a recorded or workbook-derived trial status are included.',won:'Counts each lead whose latest saved LeadSquared opportunity status is Won.',registrations:params.trial_done_only?'Only completed-trial leads with a recorded registration status are included.':'Only leads with a recorded registration status are included.'};$('flowStatus').textContent=(workbook?'Counts the workbook’s saved Unique Leads rows by sport and mapped centre.':params.source==='leadsquared'?'Counts distinct Prospect IDs by the raw LeadSquared Sport field.':notes[params.report])+(params.centre_basis==='mapped'?` ${data.unmapped_centres.toLocaleString()} leads have no matching centre mapping.`:'')+(data.undated?` ${data.undated.toLocaleString()} selected leads have no ${data.date_label} date.`:'');$('flowEmpty').hidden=data.report_count>0;$('flowTable').hidden=data.report_count===0;if (params.report === 'won') {
   const stamp = data.mapping_watermarks.opportunity_completed_at || data.mapping_watermarks.enrichment_completed_at;
+  if (params.basis === 'created') showSyncDate('flowReportTitle', stamp);
   const freshness = stamp
     ? 'Last opportunity import: ' + new Date(stamp).toLocaleString('en-IN', {timeZone:'Asia/Kolkata'}) + ' IST.'
     : 'No completed opportunity import is recorded.';
@@ -603,6 +614,9 @@ if (['calls', 'interest', 'trials', 'registrations'].includes(params.report)) {
   const activities = params.report === 'registrations'
     ? (params.trial_done_only ? ['trial', 'registration'] : ['registration'])
     : [params.report === 'trials' ? 'trial' : 'phone'];
+  if (params.basis === 'created') {
+    showSyncDate('flowReportTitle', earliestSync(...activities.map(activity => data.mapping_watermarks[activity + '_completed_at'])));
+  }
   const imports = activities.map(activity => {
     const stamp = data.mapping_watermarks[activity + '_completed_at'];
     const lastImport = stamp ? new Date(stamp).toLocaleString('en-IN', {timeZone:'Asia/Kolkata'}) + ' IST' : 'unavailable';
@@ -618,6 +632,7 @@ if (['calls', 'interest', 'trials', 'registrations'].includes(params.report)) {
   if(background){wrap.scrollLeft=scrollLeft;wrap.scrollTop=scrollTop}
   return;
 }
+if (params.basis === 'created' && !workbook) showSyncDate('flowReportTitle', data.completed_at);
 const synced=data.completed_at?new Date(data.completed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'not yet completed';const pending=['phone_completed_at','trial_completed_at','registration_completed_at'].filter(k=>!data.mapping_watermarks[k]);$('flowCoverage').textContent=workbook?'Master CRM workbook snapshot. Choose API and manual records in Filters for the live view.':`Last completed sync: ${synced}${data.completed_at?' IST':''}. Current sync: ${data.sync.state}. ${pending.length?'Some activity backfills are pending; counts are partial.':'Activity backfills have completed.'} API totals include accumulated accessible records; deleted or inaccessible leads may remain in saved history. ${data.summary.manual||0} manual records are included in this selected population.`;paint();if(background){wrap.scrollLeft=scrollLeft;wrap.scrollTop=scrollTop}
   } catch (error) {
     if (run !== generation) return;
