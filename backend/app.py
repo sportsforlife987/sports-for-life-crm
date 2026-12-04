@@ -538,6 +538,11 @@ def main(*, port=8000):
                name="metabase-enrollment-mail", daemon=True).start()
         Thread(target=fetch_metabase_enrollments.run_hourly, args=(stop_mail, referral_spend.run_once),
                name="metabase-referral-spend-mail", daemon=True).start()
+    keys = configured_keys()
+    if keys and isinstance(database.target(live_crm.DB), database.PostgresTarget):
+        Thread(target=live_crm.run_daily_refresh,
+               args=(stop_mail, keys, lambda k, e, p: api_call(k, e, p, stop=stop_mail), normalize_leads),
+               name="leadsquared-daily-refresh", daemon=True).start()
     print(f"Open http://127.0.0.1:{port} in your browser. Press Ctrl+C to stop.")
     try:
         uvicorn.run(app, host="127.0.0.1", port=port, access_log=False)

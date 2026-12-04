@@ -35,7 +35,7 @@ function renderLastSync(){
  const minutes=Math.max(0,Math.floor((Date.now()-stamp.getTime())/60000));
  const age=minutes<1?'just now':minutes<60?`${minutes} min ago`:minutes<1440?`${Math.floor(minutes/60)} hr ${minutes%60} min ago`:`${Math.floor(minutes/1440)} days ago`;
  label.textContent='Last completed sync '+stamp.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' IST · '+age;
- label.title='Last completed lead-record sync. Activity enrichment is disabled; saved activity values may be older.';
+ label.title='Last completed lead-record sync. Activity feeds refresh separately.';
 }
 setInterval(renderLastSync,60000);
 async function refreshSummary({background=false}={}){
@@ -49,7 +49,7 @@ async function refreshSummary({background=false}={}){
   const sync=data.sync,complete=Boolean(data.completed_at),running=sync.state==='running';const asOf=complete?new Date(data.completed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'initial sync pending';
   byId('dateSummary').textContent=`Live LeadSquared - ${start?start+' to '+end:'all history'} - India Standard Time`;
   document.querySelector('.referenceNotice').textContent=sync.state==='error'?sync.message:running?`${sync.message} - ${complete?'Updating saved API data':'Initial counts are partial until all pages finish'}.`:`${enabled?'Live LeadSquared':'Fetching paused'} - last completed sync: ${asOf}${complete?' IST':'. Counts are partial.'}`;
-  byId('crmCoverage').textContent=`${data.total_unique.toLocaleString()} distinct Lead Numbers from live API data and preserved manual records. Overview cards use the date range above; table filters are independent. Deleted or inaccessible leads may remain in saved history. Phone Call, trial, registration and payment fields use their latest recorded activities after sync. Activity enrichment is disabled. Saved payment, call, trial, registration and task values may be older than the lead sync timestamp. Opportunity status does not replace call outcomes. Unique Leads retains observed Trail Done under workbook rules. Manual fields are preserved.`;
+  byId('crmCoverage').textContent=`${data.total_unique.toLocaleString()} distinct Lead Numbers from live API data and preserved manual records. Overview cards use the date range above; table filters are independent. Deleted or inaccessible leads may remain in saved history. Phone Call, trial, registration and payment fields use their latest recorded activities after sync. Activity feeds refresh separately. Saved activity values may be older than the lead sync timestamp. Opportunity status does not replace call outcomes. Unique Leads retains observed Trail Done under workbook rules. Manual fields are preserved.`;
   byId('crmBatches').replaceChildren(...data.batches.map(b=>node('p',`${b.name} - ${b.rows.toLocaleString()} changed records - ${b.imported_at.slice(0,19).replace('T',' ')}`)));
   byId('crmImportStatus').textContent=sync.message;
   document.querySelectorAll('.metrics h2 small').forEach(b=>{b.textContent=sync.state==='error'?'Sync error':!complete?(running?'Syncing':'Partial'):running?'Updating':'API data'});

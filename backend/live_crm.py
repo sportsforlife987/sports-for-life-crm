@@ -522,7 +522,7 @@ def _run(keys, call, normalize):
                 with connect() as con:
                     con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('lead_sync_completed_at', started.isoformat()))
                     con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', ('completed_at', started.isoformat()))
-                STATE.update(state='complete', message='Lead records sync complete. Centre mapping retained; activity enrichment is disabled.')
+                STATE.update(state='complete', message='Lead records sync complete. Activity feeds refresh separately.')
                 return
             if STOP.wait(.35):
                 break
@@ -610,7 +610,7 @@ HOSTED_ACTIVITIES = {
 HOSTED_ACTIVITY_FEEDS = ('activity_dates', 'opportunity', *HOSTED_ACTIVITIES)
 
 
-def hosted_activity_step(keys, call, kind):
+def hosted_activity_step(keys, call, kind, *, refresh_interval=timedelta(seconds=60)):
     """Refresh one page and commit the activity records with their resume cursor."""
     is_dates = kind == 'activity_dates'
     is_opportunity = kind == 'opportunity'
@@ -632,7 +632,7 @@ def hosted_activity_step(keys, call, kind):
             if is_opportunity and not completed:
                 completed = saved.get('enrichment_completed_at')
             previous = datetime.fromisoformat(completed).astimezone(timezone.utc) if completed else None
-            if previous and now - previous < timedelta(seconds=60):
+            if previous and now - previous < refresh_interval:
                 return True
             since = previous - timedelta(days=1) if previous else datetime(1900, 1, 1, tzinfo=timezone.utc)
             cursor = {'start': since.isoformat(), 'end': now.isoformat(), 'page': 1}
@@ -727,6 +727,27 @@ def hosted_activity_step(keys, call, kind):
         cursor['page'] += 1
         con.execute('INSERT OR REPLACE INTO sync_meta VALUES(?,?)', (cursor_key, json.dumps(cursor)))
         return False
+
+
+def run_daily_refresh(stop, keys, call, normalize):
+    """Refresh local saved feeds daily, retrying incomplete feeds independently."""
+    interval = timedelta(days=1)
+    while not stop.is_set():
+        try:
+            watermark = metadata_value('lead_sync_completed_at')
+            if not watermark or datetime.now(timezone.utc) - datetime.fromisoformat(watermark) >= interval:
+                start(keys, call, normalize)
+        except Exception as error:
+            print(f'Local daily lead refresh will retry ({type(error).__name__}).', flush=True)
+        for kind in HOSTED_ACTIVITY_FEEDS:
+            try:
+                while not stop.is_set():
+                    if hosted_activity_step(keys, call, kind, refresh_interval=interval) is not False:
+                        break
+                    stop.wait(.35)
+            except Exception as error:
+                print(f'Local daily {kind} refresh will retry ({type(error).__name__}).', flush=True)
+        stop.wait(900)
 
 
 def start(keys, call, normalize):
