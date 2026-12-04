@@ -290,7 +290,7 @@ function paintLeadSummary(result, view) {
   const dateVerb = basis === 'created' ? 'Created' : 'Modified';
   $('flowCreatedSummaryTitle').textContent = `Leads ${dateVerb} by ${byMonth ? 'Month' : 'Sport and Centre'}`;
   const range = start && start === end ? start : `${start || 'Earliest available'} to ${end || 'latest available'}`;
-  $('flowCreatedSummaryScope').textContent = `${byMonth ? 'LeadSquared Sport field' : 'Unique Leads sports'} · ${range} · ${result.date_label} in IST`;
+  $('flowCreatedSummaryScope').textContent = `LeadSquared Sport field${byMonth ? '' : ' · Mapped centres'} · ${range} · ${result.date_label} in IST`;
   wrap.hidden = !byMonth || !result.rows.length;
   centreReport.hidden = byMonth || !result.rows.length;
   status.textContent = result.rows.length ? '' : 'No leads match these filters.';
