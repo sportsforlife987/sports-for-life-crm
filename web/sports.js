@@ -289,6 +289,7 @@ function paintLeadSummary(result, view) {
   paintMonthlyBreakdown($('flowMonthlyRegistrations'), byMonth ? result.monthly_registrations : null);
   const dateVerb = basis === 'created' ? 'Created' : 'Modified';
   $('flowCreatedSummaryTitle').textContent = `Leads ${dateVerb} by ${byMonth ? 'Month' : 'Sport and Centre'}`;
+  showSyncDate('flowCreatedSummaryTitle', result.completed_at);
   const range = start && start === end ? start : `${start || 'Earliest available'} to ${end || 'latest available'}`;
   $('flowCreatedSummaryScope').textContent = `LeadSquared Sport field${byMonth ? '' : ' · Mapped centres'} · ${range} · ${result.date_label} in IST`;
   wrap.hidden = !byMonth || !result.rows.length;
