@@ -110,25 +110,27 @@ header,main{margin-left:76px}
 .crmColumnFilter{position:fixed;z-index:20;padding:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #00000024;font-size:12px;max-height:calc(100dvh - 24px);overflow:auto}.crmColumnFilterHeading{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:10px}.crmColumnFilter h3{font-size:13px;margin:0;overflow-wrap:anywhere}.crmFilterClose{padding:0;width:24px;height:24px;font-size:18px}.crmColumnFilter input[type=search],.crmColumnFilter input[type=date]{width:100%;padding:8px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font-size:12px;min-width:0}.crmColumnFilter>label{display:flex;flex-direction:column;gap:5px;margin:9px 0;color:var(--muted)}.crmColumnFilter label.crmSelectAll{flex-direction:row;align-items:center;padding:8px 0;margin:0;border-bottom:1px solid var(--line)}.crmColumnValues{max-height:190px;overflow:auto;padding:4px 0}.crmColumnValues label{display:flex;align-items:start;gap:8px;padding:6px 3px;cursor:pointer;line-height:1.5;overflow-wrap:anywhere}.crmColumnValues label:hover{background:var(--selected)}.crmColumnFilter input[type=checkbox]{accent-color:var(--accent);margin-top:2px;flex-shrink:0}.crmColumnFilter p{font-size:11px;margin:7px 0;line-height:1.5}.crmColumnFilterFooter{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--line);padding-top:10px;margin-top:8px}.crmColumnFilterFooter button{font-size:12px;padding:7px 12px}.crmColumnFilterFooter button:not(.secondary){background:var(--accent);color:#fff}[data-theme=dark] .crmColumnFilterFooter button:not(.secondary){color:#123a32}.crmColumnError{color:var(--ink)}#crmActiveColumns{font-size:11px;color:var(--accent);overflow-wrap:anywhere}#crmClear{font-size:11px;padding:6px 10px}
 .flowSavedActions{display:flex;gap:8px;flex-shrink:0}.flowSavedActions[hidden]{display:none}.flowSavedActions button{font-size:12px}.flowSavedRename{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.flowSavedRename label{flex-basis:100%;font-size:12px;color:var(--muted)}.flowSavedRename input{flex:1 1 260px;min-width:0;max-width:520px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}.flowSavedRename .flowSavedError{flex-basis:100%;color:var(--ink);margin:0}.flowSavedError:empty{display:none}@media(max-width:650px){.flowSavedRow{flex-wrap:wrap}.flowSavedRow>div:first-child{flex:1 1 100%}.flowSavedRename input{flex-basis:100%;max-width:none}}
 
-/* SFL Electric Blue. Final theme layer for the complete CRM workspace. */
+/* Shared instrument-panel palette for the CRM workspace. */
 :root,:root:not([data-theme=dark]) {
-  --canvas:#f5f7fc; --surface:#fff; --surface-alt:#edf2f9;
-  --ink:#142b43; --muted:#536782; --line:#dce4ef;
-  --accent:#1264ef; --selected:#e9f1ff; --focus:#1264ef;
-  --connected:#2459aa; --chart-grid:#e2e9f3; --chart-label:#536782;
-  --chart-line:#1264ef; --chart-fill:#e9f1ff; --button-bg:#1264ef;
-  --button-hover:#084fc8; --button-ink:#fff; --violet:#7147ce;
-  --cyan:#007f9f; --amber:#9b650b; --hover:#f0f5ff;
+  --canvas:#eff3ee; --surface:#fbfcf8; --surface-alt:#e6eee7;
+  --ink:#142825; --muted:#425b53; --line:#b9ccc3;
+  --accent:#086653; --selected:#d7ebe0; --focus:#087d64;
+  --connected:#14624e; --chart-grid:#c8d9d0; --chart-label:#425b53;
+  --chart-line:#086653; --chart-fill:#d7ebe0; --button-bg:#096651;
+  --button-hover:#064d3d; --button-ink:#fff; --violet:#684179;
+  --cyan:#14697a; --amber:#765018; --hover:#e9f3ed;
+  --rail:#152725;--rail-ink:#c6ddd3;--rail-active:#29483e;--rail-line:#3b564d;
   font-family:'Segoe UI',Arial,sans-serif; color-scheme:light;
 }
 :root[data-theme=dark] {
-  --canvas:#0b1120; --surface:#141e30; --surface-alt:#1b2940;
-  --ink:#e8effb; --muted:#a5b4cc; --line:#2b3951;
-  --accent:#619cff; --selected:#20385f; --focus:#8cb6ff;
-  --connected:#9abbff; --chart-grid:#2b3951; --chart-label:#a5b4cc;
-  --chart-line:#619cff; --chart-fill:#1a3052; --button-bg:#3379eb;
-  --button-hover:#2267d6; --button-ink:#fff; --violet:#bc9cff;
-  --cyan:#61d0ed; --amber:#edbc63; --hover:#1a2b46;
+  --canvas:#101a19; --surface:#172624; --surface-alt:#223632;
+  --ink:#eff7ec; --muted:#b6cbc2; --line:#3b554e;
+  --accent:#a1e7c8; --selected:#29483e; --focus:#aff5d8;
+  --connected:#9de4c4; --chart-grid:#3b554e; --chart-label:#b6cbc2;
+  --chart-line:#a1e7c8; --chart-fill:#29483e; --button-bg:#a1e7c8;
+  --button-hover:#c0f4de; --button-ink:#142825; --violet:#dcc1eb;
+  --cyan:#a1dfe5; --amber:#f6cd89; --hover:#263e37;
+  --rail:#14211f;--rail-ink:#c6ddd3;--rail-active:#29483e;--rail-line:#3b554e;
   color-scheme:dark;
 }
 html{background:var(--canvas);scrollbar-color:var(--line) var(--canvas)}
@@ -447,6 +449,50 @@ footer{border-top:1px solid var(--line);padding-top:20px;line-height:1.7}
 #enrollmentReportResult .enrollmentSubtotal th,#enrollmentReportResult .enrollmentGrandTotal th{font-weight:700}
 #enrollmentReportResult .enrollmentCentreRow th{padding-inline-start:28px}
 
+/* Enrollments uses an instrument-panel palette with readable data typography. */
+#enrollmentsSection{
+  --enroll-panel:var(--surface-alt);--enroll-sheet:var(--surface);--enroll-rule:var(--line);
+  --enroll-signal:var(--accent);--enroll-amber:var(--amber);--enroll-hover:var(--hover);
+}
+#enrollmentsSection .enrollmentHero{
+  align-items:center;padding:22px clamp(16px,3vw,34px);margin:24px 0 18px;
+  background:var(--enroll-panel);border:1px solid var(--enroll-rule);border-top:3px solid var(--enroll-signal);border-radius:8px;
+}
+#enrollmentsSection .enrollmentHero h1{font-size:clamp(30px,3.2vw,46px);letter-spacing:-.035em;line-height:1.1}
+#enrollmentsSection .enrollmentHero p{font-size:14px;line-height:1.5}
+#enrollmentFilters{background:var(--enroll-sheet);border-color:var(--enroll-rule);gap:14px}
+#enrollmentFilters label,#enrollmentsSection .enrollmentReportHeading label{font-size:13px;font-weight:600}
+#enrollmentFilters :is(input,select),#enrollmentReportView{font-size:14px;min-height:42px}
+#enrollmentsSection .enrollmentSummary{gap:0;margin:20px 0 32px;padding:0;background:var(--enroll-sheet);border:1px solid var(--enroll-rule);border-radius:8px}
+#enrollmentsSection .enrollmentSummary p{padding:14px clamp(10px,2vw,22px)}
+#enrollmentsSection .enrollmentSummary p+p{border-inline-start:1px solid var(--enroll-rule)}
+#enrollmentsSection .enrollmentSummary strong{color:var(--enroll-signal);font-size:clamp(24px,3vw,32px)}
+#enrollmentsSection .enrollmentSummary span{font-size:13px;line-height:1.4}
+.enrollmentRecordsHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 18px;margin-bottom:8px}
+.enrollmentRecordsHeading h2,.enrollmentReports h2{margin:0;font-size:23px;letter-spacing:-.02em}
+#enrollmentsSection .enrollmentTableWrap,#enrollmentReportResult{background:var(--enroll-sheet);border:1px solid var(--enroll-rule);border-radius:8px}
+#enrollmentTable th,#enrollmentTable td{font-size:14px;line-height:1.45;min-width:138px;border-color:var(--enroll-rule)}
+#enrollmentTable th,#enrollmentTable th:first-child,#enrollmentTable td:first-child{background:var(--enroll-panel);color:var(--ink)}
+#enrollmentTable td:first-child{color:var(--enroll-amber);font-weight:600}
+#enrollmentTable td:nth-child(4){white-space:normal;min-width:230px}
+#enrollmentTable tbody tr:hover td{background:var(--enroll-hover)}
+#enrollmentTable:not(.showAllColumns) tr>:nth-child(n+7){display:none}
+#enrollmentsSection .enrollmentReports{margin-top:34px;border-color:var(--enroll-rule)}
+#enrollmentsSection .enrollmentReportHeading{align-items:end;justify-content:space-between;padding-bottom:4px}
+#enrollmentsSection .enrollmentReportHeading .crmHint{margin-top:6px;font-size:13px}
+#enrollmentReportsTitle{scroll-margin-top:110px}
+#enrollmentReportResult th,#enrollmentReportResult td,#enrollmentReportResult caption{font-size:14px;line-height:1.5;color:var(--ink);border-color:var(--enroll-rule)}
+#enrollmentReportResult caption{padding:12px 16px;color:var(--enroll-signal)}
+#enrollmentReportResult :is(thead,.enrollmentSubtotal,.enrollmentGrandTotal){background:var(--enroll-panel)}
+#enrollmentReportResult .enrollmentGrandTotal :is(th,td){color:var(--enroll-amber);font-weight:700}
+#enrollmentReportResult>p{padding-inline:16px}
+@media(max-width:650px){
+  #enrollmentsSection .enrollmentSummary{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #enrollmentsSection .enrollmentSummary span{font-size:12px}
+  #enrollmentsSection .enrollmentHero{gap:14px}
+  #enrollmentsSection .enrollmentHero .flowActions,.enrollmentRecordsHeading .flowActions{flex-wrap:wrap}
+}
+
 /* Dashboard shell and overview */
 :root {
   --rail-width: 88px;
@@ -633,3 +679,41 @@ main {
 .sidebar:is(.expanded,:has(:focus-visible)) .railSourceShort{display:none}
 @media(hover:hover) and (pointer:fine){.sidebar:hover .railSourceShort{display:none}}
 .flowSyncDate{display:inline-block;margin-inline-start:12px;color:var(--muted);font-size:12px;font-weight:500;line-height:1.5;vertical-align:middle}
+
+/* Shared shell and data surfaces. */
+:root body,:root:not([data-theme=dark]) body{background:var(--canvas);color:var(--ink)}
+.sidebar{background:var(--rail);color:var(--rail-ink);border-color:var(--rail-line)}
+.sidebar .logo,.sidebar .railBottom{border-color:var(--rail-line)}
+.sidebar .logo .brandMark{background:#a1e7c8;color:#152725;border-radius:6px}
+.sidebar .logo .brandWords,.sidebar .navItem.active svg{color:#a1e7c8}
+.sidebar .logo .brandWords span,.sidebar .railStatus span,.sidebar .railBottom small,.sidebar .navItem,.navToggle{color:var(--rail-ink)}
+.sidebar .navItem:hover,.sidebar .navItem.active,.navToggle:hover{background:var(--rail-active);color:#f2fff8}
+.railStatus i,.localDot{background:#a1e7c8}
+:root header,:root:not([data-theme=dark]) header{background:var(--surface);border-color:var(--line);box-shadow:0 2px 10px #08171018}
+:root header .avatar{background:var(--selected);color:var(--ink);font-weight:700}
+:root .intro h1,:root .flowHeading h1{font-size:clamp(30px,3vw,46px);letter-spacing:-.035em;line-height:1.12}
+.intro p,.flowHeading p{font-size:14px;line-height:1.55}
+.sheetTabs:has(.sheetSource){background:var(--surface);border:1px solid var(--line);padding:10px;border-radius:8px}
+.sheetTabs button{font-size:14px;min-height:42px}
+.sheetTabs button[aria-pressed=true],:root:not([data-theme=dark]) .sheetTabs button[aria-pressed=true]{color:var(--ink);background:var(--selected);box-shadow:inset 0 -2px var(--source-color)}
+.flowFilters,.dateToolbar .dateRange{border-color:var(--line);background:var(--surface)}
+.flowFilters label,.crmColumnFilter label{font-size:13px;line-height:1.45}
+.flowFilters :is(input,select),.flowActions button,.crmPagination button{font-size:14px}
+.flowFilters :is(input,select){min-height:42px}
+.flowSummary span,.crmHint,.crmPagination span,.referenceNotice{font-size:13px;line-height:1.5}
+.flowTableWrap,.crmTableWrap{border-color:var(--line);scrollbar-color:var(--line) var(--surface)}
+:is(#crmTable,#flowTable,#referralTable,#flowCreatedSummaryTable,#flowCreatedCentresTable,.flowMonthlyBreakdown table) :is(th,td){font-size:14px;line-height:1.45}
+:is(#flowTable,#referralTable,#flowCreatedSummaryTable,#flowCreatedCentresTable,.flowMonthlyBreakdown table) thead th,
+#flowCreatedSummaryTable thead tr>:first-child,:root:not([data-theme=dark]) #crmTable thead th,#crmTable thead th{background:var(--surface-alt);color:var(--ink)}
+:root #flowTable thead .flowDateBand[data-basis]{background:var(--selected);color:var(--ink);border-bottom:1px solid var(--line)}
+.flowSportButton{font-size:14px}
+.flowDateChoices button[data-basis="created"]{--flow-choice-accent:var(--amber)}
+.flowDateChoices button[data-basis="modified"]{--flow-choice-accent:var(--accent)}
+:is(.flowTableWrap,.crmTableWrap,.enrollmentTableWrap,#enrollmentReportResult){max-width:100%;scrollbar-gutter:stable}
+:root .crmColumnFilterFooter button:not(.secondary){background:var(--button-bg);color:var(--button-ink)}
+@media(max-width:650px){
+  .sheetTabs:has(.sheetSource){gap:10px}
+  .sheetTabs button,.flowActions button,.crmPagination button{font-size:13px}
+  .enrollmentReportHeading select{min-width:0;width:100%}
+  .enrollmentReportHeading label{min-width:0;max-width:100%}
+}

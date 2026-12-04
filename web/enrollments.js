@@ -6,6 +6,17 @@ let paidReport=null;
 let active=false,page=1,pages=1,run=0,loading=false,pending=false,applied=null,filters={},editKey=null,anchor=null,column=null,filterRun=0,refreshPending=false;
 function node(tag,text){const element=document.createElement(tag);if(text!==undefined)element.textContent=text;return element}
 function settings(){return {start:$('enrollmentStart').value,end:$('enrollmentEnd').value,sport:$('enrollmentSport').value,centre:$('enrollmentCentre').value,q:$('enrollmentSearch').value}}
+$('enrollmentColumnsToggle').onclick=()=>{
+ const button=$('enrollmentColumnsToggle');
+ const showAll=$('enrollmentTable').classList.toggle('showAllColumns');
+ button.setAttribute('aria-pressed',String(showAll));
+ button.textContent=showAll?'Show key columns':'Show all columns';
+};
+$('enrollmentReportsJump').onclick=()=>{
+ const heading=$('enrollmentReportsTitle');
+ heading.focus({preventScroll:true});
+ heading.scrollIntoView({block:'start'});
+};
 async function request(url,options){const response=await fetch(url,options);let result;try{result=await response.json()}catch{throw Error(response.ok?'The server returned an unreadable response. Reload and retry.':'The server could not complete this request. Your saved records remain available. Retry or check the server log.')}if(!response.ok)throw Error(result.detail||'Could not load enrollments. Retry.');return result}
 function display(value){if(value===null||value===undefined||value==='')return '';if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(value)){const [date,time]=value.split('T');return date.split('-').reverse().join('-')+(time==='00:00:00'?'':' '+time)}return String(value)}
 function choices(id,values,label){const selected=$(id).value;$(id).replaceChildren(new Option(label,''),...values.map(v=>new Option(v,v)));if(selected&&!values.includes(selected))$(id).add(new Option(selected,selected));$(id).value=selected}
@@ -115,7 +126,7 @@ async function load({background=false}={}){
   const head=node('tr');for(const field of data.columns){const th=node('th'),button=node('button');button.type='button';button.className='crmHeaderFilter'+(filters[field]?' isFiltered':'');button.setAttribute('aria-label','Filter enrollments '+field);button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-expanded','false');button.append(funnel());button.onclick=()=>openFilter(field,button);th.append(node('span',field+(field===sortField?(sortDirection==='asc'?' ↑':' ↓'):'')),button);head.append(th)}$('enrollmentHead').replaceChildren(head);
   const body=document.createDocumentFragment();for(const row of data.rows){const tr=node('tr');for(const field of data.columns){const cell=node('td',display(row[field]));cell.title=display(row[field]);if(field==='Player Name'&&row._manual){const edit=node('button','Edit');edit.type='button';edit.className='enrollmentEdit';edit.setAttribute('aria-label','Edit manual enrollment for '+row['Player Name']);edit.onclick=()=>manual(row);cell.append(edit)}tr.append(cell)}body.append(tr)}$('enrollmentBody').replaceChildren(body);
   $('enrollmentCount').textContent=data.total.toLocaleString();$('enrollmentIdentified').textContent=data.identified.toLocaleString();$('enrollmentManualCount').textContent=data.without_id.toLocaleString();$('enrollmentEmpty').hidden=Boolean(data.rows.length);
-  $('enrollmentScope').textContent=`${data.total.toLocaleString()} rows · ${data.columns.length} columns · Paid At date basis`;$('enrollmentPage').textContent=`Page ${page} of ${pages}`;$('enrollmentPrev').disabled=page<=1;$('enrollmentNext').disabled=page>=pages;
+  $('enrollmentScope').textContent=`${data.total.toLocaleString('en-IN')} matching rows`;$('enrollmentPage').textContent=`Page ${page} of ${pages}`;$('enrollmentPrev').disabled=page<=1;$('enrollmentNext').disabled=page>=pages;
   if(background){wrap.scrollLeft=left;wrap.scrollTop=top}
  }catch(error){message(error.message);if(background)window.dispatchEvent(new CustomEvent('crm:refreshfailed'))}
  finally{if(generation===run){loading=false;if(pending){pending=false;load({background:true})}}}
