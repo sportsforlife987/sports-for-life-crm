@@ -424,10 +424,10 @@ footer{border-top:1px solid var(--line);padding-top:20px;line-height:1.7}
 .enrollmentSummary{grid-template-columns:repeat(3,minmax(0,1fr))}.enrollmentTableWrap{overflow:auto;max-height:640px;border:1px solid var(--line);border-radius:10px;background:var(--surface);scrollbar-color:var(--line) var(--surface)}
 #enrollmentTable{width:max-content;min-width:100%;font-variant-numeric:tabular-nums}#enrollmentTable th{position:sticky;top:0;z-index:2;background:var(--surface-alt);color:var(--muted);padding:12px 16px;font-size:11px;font-weight:650;min-width:150px}
 #enrollmentTable td{min-width:150px;max-width:290px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:12px 16px;border-color:var(--line)}#enrollmentTable th:first-child,#enrollmentTable td:first-child{position:sticky;left:0;background:var(--surface-alt);min-width:175px;z-index:1}#enrollmentTable th:first-child{z-index:3}
-#enrollmentTable tbody tr:hover td{background:var(--hover)}.enrollmentEdit{padding:2px 7px;margin-left:10px;font-size:11px;background:var(--selected);color:var(--accent);border:1px solid var(--line)}.enrollmentEdit:hover{background:var(--surface-alt);color:var(--accent)}#enrollmentEmpty{padding:25px}#enrollmentSources{overflow-wrap:anywhere}
+#enrollmentTable tbody tr:hover td{background:var(--hover)}.enrollmentEdit{padding:2px 7px;margin-left:10px;font-size:11px;background:var(--selected);color:var(--accent);border:1px solid var(--line)}.enrollmentEdit:hover{background:var(--surface-alt);color:var(--accent)}#enrollmentEmpty{padding:25px}
 @media(max-width:650px){.enrollmentSummary{grid-template-columns:repeat(2,minmax(0,1fr))}.enrollmentTableWrap{max-height:520px}.uploadButton{padding:10px 12px}#enrollmentTable td{max-width:240px}}
 
-.enrollmentFooter{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}.enrollmentFooter .crmHint{flex:1;min-width:0}.enrollmentExports{flex-shrink:0;margin-top:12px}@media(max-width:650px){.enrollmentFooter{flex-direction:column;gap:8px}.enrollmentExports{align-self:flex-end;margin-top:0}}
+.enrollmentFooter{display:flex;justify-content:flex-end;margin-top:12px}.enrollmentExports{flex-wrap:wrap}
 
 .enrollmentReports{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
 .enrollmentReports h2{font-size:22px;margin:0 0 8px}
