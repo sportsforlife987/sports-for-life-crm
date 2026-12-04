@@ -66,6 +66,17 @@ class SportsFlowTests(unittest.TestCase):
         self.assertTrue(any(c['group']=='Undated' for c in data['columns']))
         self.assertEqual(data['totals']['total'],4)
 
+    def test_created_month_uses_leadsquared_sport_instead_of_saved_classification(self):
+        with live_crm.connect() as con:
+            for key, sport in [('1', 'Football'), ('2', '')]:
+                source = {'ProspectID': key, 'ProspectAutoId': key,
+                          'CreatedOn': '2026-04-01T10:00:00Z', 'mx_Sport': sport}
+                con.execute('INSERT INTO api_records VALUES(?,?,?)', (key, key, json.dumps(source)))
+        result = sports_flow.pivot(report='leads', layout='month', source='leadsquared',
+                                   start='2026-04-01', end='2026-04-30')
+        self.assertEqual({row['name']: row['total'] for row in result['rows']},
+                         {'Football': 1, 'Unclassified sport': 1})
+
     def test_modified_phone_report_uses_activity_date_then_lead_modified_date(self):
         with live_crm.connect() as con:
             raw_id, payload = con.execute(

@@ -237,7 +237,9 @@ def pivot(report='overview', layout='status', basis='created', source='all',
                     trial_done = trial_done or record['completed_trial_history']
                 row = crm_store.unique_row(
                     row, trial_done, locations, opportunity_overrides=workbook_rules)
-            if use_workbook_sport:
+            if include_monthly_breakdowns:
+                row_sport = label(api.get(live_crm.FIELD_MAP['Sport']), 'Unclassified sport')
+            elif use_workbook_sport:
                 activity_sport = row.get('Sports') if manual else record['activity_sport']
                 row_sport = label(crm_store.workbook_sport(activity_sport, row.get('Source Campaign'),
                                                           row.get('Sport')), 'Unclassified sport')
