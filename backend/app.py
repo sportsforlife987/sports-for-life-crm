@@ -534,9 +534,9 @@ def main(*, port=8000):
     data_changes.install()
     stop_mail = Event()
     if fetch_metabase_enrollments.configured():
-        Thread(target=fetch_metabase_enrollments.run_hourly, args=(stop_mail,),
+        Thread(target=fetch_metabase_enrollments.run_daily, args=(stop_mail,),
                name="metabase-enrollment-mail", daemon=True).start()
-        Thread(target=fetch_metabase_enrollments.run_hourly, args=(stop_mail, referral_spend.run_once),
+        Thread(target=fetch_metabase_enrollments.run_daily, args=(stop_mail, referral_spend.run_once),
                name="metabase-referral-spend-mail", daemon=True).start()
     keys = configured_keys()
     if keys and isinstance(database.target(live_crm.DB), database.PostgresTarget):

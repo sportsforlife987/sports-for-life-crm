@@ -56,7 +56,6 @@ async function refreshSummary({background=false}={}){
   const signature=data.master_rows+':'+sync.state;if(signature!==lastSignature){lastSignature=signature;if(byId('crmColumnFilter').hidden){savedRefreshPending=false;rows({quiet:background})}else savedRefreshPending=true}
   if(enabled&&pendingResume&&sync.state==='paused'){const result=await request('/api/crm/sync/start',{method:'POST'});pendingResume=result.state==='paused';pollTimer=setTimeout(refreshSummary,2000)}
   else if(running)pollTimer=setTimeout(refreshSummary,2000);
-  else if(enabled&&sync.state==='complete')pollTimer=setTimeout(()=>window.CRM.start(),60000);
   return true;
  }catch(error){byId('crmImportStatus').textContent=error.message;if(background)window.dispatchEvent(new CustomEvent('crm:refreshfailed'));if(enabled)pollTimer=setTimeout(refreshSummary,5000);return false}
 }

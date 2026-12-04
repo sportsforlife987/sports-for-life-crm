@@ -211,6 +211,12 @@ def run_hourly(stop, check=run_once):
         stop.wait(min(delay, 300) if failed else delay)
 
 
+def run_daily(stop, check=run_once):
+    while not stop.is_set():
+        failed = check()
+        stop.wait(900 if failed else timedelta(days=1).total_seconds())
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--hourly"]:
         run_hourly(Event())

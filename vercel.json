@@ -4,19 +4,19 @@
   "regions": ["iad1"],
   "schedules": {
     "leadsquared-sync": {
-      "schedule": "0,15,30,45 * * * *",
+      "schedule": "0 18 * * *",
       "timezone": "Asia/Kolkata",
       "path": "/api/cron/lead-sync",
       "requestMethod": "GET"
     },
     "gmail-enrollments": {
-      "schedule": "0 * * * *",
+      "schedule": "15 18 * * *",
       "timezone": "Asia/Kolkata",
       "path": "/api/cron/enrollments",
       "requestMethod": "GET"
     },
     "gmail-referral-spend": {
-      "schedule": "15 * * * *",
+      "schedule": "30 18 * * *",
       "timezone": "Asia/Kolkata",
       "path": "/api/cron/referral-spend",
       "requestMethod": "GET"
